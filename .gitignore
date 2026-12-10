@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+out/
+models/*.task
+eval/clips/
+eval/frames/
+*.raw.mp4
+.env
+uploads/

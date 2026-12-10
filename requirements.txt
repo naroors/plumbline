@@ -1,0 +1,10 @@
+mediapipe>=0.10.14
+opencv-python
+numpy
+scipy
+pyyaml
+requests
+pillow
+fastapi
+uvicorn
+python-multipart

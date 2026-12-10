@@ -1,0 +1,60 @@
+# Dumbbell / barbell Romanian deadlift, filmed from the side.
+# Thresholds are starting guesses: tune them on labelled clips (eval/).
+name: Romanian Deadlift (RDL)
+view: side
+
+# Below this much forward torso lean we don't judge hinge-position checks
+# (the lifter is standing, so knee/shin/load rules don't apply yet).
+hinge_min_torso_deg: 30
+
+checks:
+  knee_soft_not_squat:
+    label: Soft knees, not a squat
+    short: Knees bending too much
+    metric: knee            # hip-knee-ankle angle at the bottom
+    phase: bottom
+    min: 110                # good RDLs measured 120-134 deg, squatty ones 91-95 deg (clip B)
+    line: thigh             # which overlay line turns red when this fails
+    fault: "Knees bend too much, so the RDL turns into a squat."
+    cue: "Push your hips back instead of bending your knees. Keep a soft, fixed knee."
+  shin_vertical:
+    label: Shins stay vertical
+    short: Shins tipping forward
+    metric: shin            # shin lean from vertical at the bottom
+    phase: bottom
+    max: 15
+    line: shin
+    fault: "Shins tip forward as the knees travel over the toes."
+    cue: "Keep your shins almost vertical: the movement comes from the hips."
+  load_close:
+    label: Weight stays close
+    short: Weight drifting forward
+    metric: load_offset     # wrist ahead of mid-foot / leg length
+    phase: bottom
+    max: 0.18
+    line: arm
+    fault: "The weight drifts away from your legs."
+    cue: "Slide the weight down your thighs and keep it over mid-foot."
+  head_neutral:
+    label: Neck in line with back
+    short: Head out of line
+    metric: head            # neck bend relative to torso
+    phase: bottom
+    max: 35
+    line: neck
+    fault: "Your head cranes up or drops away from the line of your back."
+    cue: "Keep your neck long: look at the floor a couple of metres ahead."
+  lockout:
+    label: Full lockout at the top
+    short: Not locking out
+    metric: top_hip         # hip angle at the top of the rep
+    phase: top
+    min: 160
+    line: torso
+    fault: "You don't stand all the way up between reps."
+    cue: "Finish each rep by squeezing your glutes and standing tall."
+
+drift:
+  # Compare later reps against the best of the first three.
+  depth_loss_deg: 10        # torso hinge shrinks by this much -> flag
+  tempo_change_pct: 35      # lowering time changes by this much -> flag

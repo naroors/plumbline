@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plumbline: lift video analysis</title>
+  <meta name="description" content="Plumbline turns a phone video of your lift into joint lines, angles and the one fix for your next set.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- The hero: a particle lifter doing RDL reps. Cursor stirs it. -->
+  <canvas id="bg" aria-hidden="true"></canvas>
+  <div id="readouts" aria-hidden="true">
+    <span class="ro" id="ro-hip">Hip —</span>
+    <span class="ro" id="ro-knee">Knee —</span>
+    <span class="ro ro-plumb" id="ro-torso">Torso —</span>
+  </div>
+
+  <div class="ui">
+    <!-- Brand -->
+    <a class="brand" href="/" aria-label="Plumbline home">
+      <svg class="mark" viewBox="0 0 40 40" aria-hidden="true">
+        <circle cx="20" cy="20" r="18.5"/>
+        <line x1="20" y1="6" x2="20" y2="22"/>
+        <path d="M20 22 L25 28 L20 34 L15 28 Z"/>
+      </svg>
+      <span><b>Plumbline</b><small>Form, measured</small></span>
+    </a>
+
+    <!-- Counter: how many sets analyzed -->
+    <div class="counter" title="Sets analyzed on this computer"><span id="count">00</span></div>
+
+    <!-- Filter chips: by which check a set failed -->
+    <div class="tags" role="toolbar" aria-label="Filter recent sets">
+      <button class="chip on" data-filter="all">All</button>
+      <button class="chip" data-filter="bad">Needs a fix</button>
+      <button class="chip" data-filter="good">Solid</button>
+      <button class="chip" data-filter="knee_soft_not_squat">Knees</button>
+      <button class="chip" data-filter="shin_vertical">Shins</button>
+      <button class="chip" data-filter="load_close">Bar path</button>
+      <button class="chip" data-filter="head_neutral">Neck</button>
+      <button class="chip" data-filter="lockout">Lockout</button>
+      <button class="chip" disabled title="Coming soon">Squat</button>
+      <button class="chip" disabled title="Coming soon">Bench</button>
+    </div>
+
+    <!-- Recent sets -->
+    <div class="list" id="list" aria-label="Recent sets"></div>
+
+    <!-- Right column -->
+    <div class="about" id="about">
+      <section id="block-analyze">
+        <h2>[analyze]</h2>
+
+        <form id="upload-form" novalidate>
+          <label id="dropzone" class="drop" tabindex="0">
+            <input id="file" type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm" hidden>
+            <span class="drop-empty">
+              <span class="drop-title">Drop a set here <span class="arrow">↓</span></span>
+              <span class="drop-sub">or click · mp4 mov webm · 300 mb max</span>
+            </span>
+            <span class="drop-file" hidden>
+              <video id="preview" muted playsinline></video>
+              <span class="drop-meta"><b id="file-name"></b><span id="file-size"></span><button type="button" id="file-clear" class="link">Change</button></span>
+            </span>
+          </label>
+
+          <div class="row">
+            <label for="lift" class="k">Lift</label>
+            <select id="lift"></select>
+          </div>
+
+          <div class="row">
+            <span class="k">Area</span>
+            <div class="seg" role="radiogroup" aria-label="Part of the video">
+              <label><input type="radio" name="crop" value="full" checked><span>Whole</span></label>
+              <label><input type="radio" name="crop" value="left"><span>Left ½</span></label>
+              <label><input type="radio" name="crop" value="right"><span>Right ½</span></label>
+            </div>
+          </div>
+
+          <label class="row toggle">
+            <span class="k">Words</span>
+            <input type="checkbox" id="use-llm" checked>
+            <span class="box" aria-hidden="true"></span>
+            <span class="v" id="llm-note">AI rewords the findings. Rules decide.</span>
+          </label>
+
+          <p id="form-error" class="error" hidden></p>
+          <button id="submit" class="btn" type="submit" disabled><span>Analyze my form</span><span aria-hidden="true">-&gt;</span></button>
+        </form>
+
+        <!-- Progress, shown in place of the form -->
+        <div id="progress" hidden>
+          <p class="prog-file"><span id="progress-file"></span> <span class="dim" id="elapsed">0s</span></p>
+          <ol class="steps" id="steps">
+            <li data-step="1"><span class="n">1/4</span>Tracking your body</li>
+            <li data-step="2"><span class="n">2/4</span>Measuring angles and reps</li>
+            <li data-step="3"><span class="n">3/4</span>Checking your form</li>
+            <li data-step="4"><span class="n">4/4</span>Drawing your video</li>
+          </ol>
+          <p id="progress-title" class="dim">Analyzing your set</p>
+          <p id="progress-error" class="error" hidden></p>
+          <button id="progress-back" class="link" hidden>Try another video</button>
+        </div>
+      </section>
+
+      <section>
+        <h2>[how to film]</h2>
+        <ul class="bul">
+          <li>Side-on, camera at 90°</li>
+          <li>Whole body in frame</li>
+          <li>Phone low, about hip height</li>
+          <li>Nothing covering your legs</li>
+          <li>Three or more reps</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>[how it works]</h2>
+        <p>Your joints are tracked frame by frame on this computer. Rules measure every rep and decide what is wrong; the AI only puts it into words. Your video never leaves the machine.</p>
+      </section>
+    </div>
+  </div>
+
+  <!-- ============ RESULTS SHEET ============ -->
+  <section id="sheet" class="sheet" hidden aria-label="Results">
+    <div class="sheet-inner">
+      <div class="sheet-top">
+        <button id="again" class="link">&lt;- Back</button>
+        <div class="actions">
+          <a id="dl-video" class="link" download="plumbline-annotated.mp4">Video ↓</a>
+          <a id="dl-report" class="link">Report ↓</a>
+        </div>
+      </div>
+
+      <p class="eyebrow" id="res-exercise"></p>
+      <h1 id="res-verdict"></h1>
+
+      <div class="res-grid">
+        <div class="res-video">
+          <video id="result-video" controls playsinline loop></video>
+          <div class="speed">
+            <span class="k">Speed</span>
+            <div class="seg">
+              <button data-rate="0.25">¼×</button><button data-rate="0.5" class="on">½×</button><button data-rate="1">1×</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="res-info">
+          <div id="fix-card" class="fix">
+            <h2 class="fix-label">[next set]</h2>
+            <p id="fix-cue"></p>
+          </div>
+
+          <div>
+            <h2>[coach notes] <span class="badge" id="fb-source"></span></h2>
+            <p id="feedback" class="feedback"></p>
+          </div>
+
+          <div>
+            <h2>[checks]</h2>
+            <ul id="checks" class="checks"></ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="res-table">
+        <h2><span id="table-title">[rep by rep]</span> <span class="dim" id="table-note"></span></h2>
+        <div class="table-wrap"><table id="reps"></table></div>
+      </div>
+
+      <ul id="notes" class="notes"></ul>
+      <p class="fine">Measurements from a single phone camera are estimates, not medical advice. Stop if something hurts.</p>
+    </div>
+  </section>
+
+  <script src="body.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
