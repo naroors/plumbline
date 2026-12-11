@@ -59,7 +59,18 @@ NOT_MEASURABLE = {
     "sumo": ["stance width and toe angle (front view)", "knees tracking over the toes (front view)",
              "true knee and shin angles at the start (the legs point partly at the camera side-on)",
              "rounded or arched back", "grip"],
-    "bench": ["elbow flare and grip width (front view)", "arch and leg drive", "where exactly the bar touches"],
+    "bench": ["elbow flare, grip width and a tilting bar (they need the foot-end view)", "arch and leg drive",
+              "where exactly the bar touches"],
+}
+# Lifts whose camera angle is found from the video: what each angle can't show.
+NOT_MEASURABLE_BY_VIEW = {
+    "bench": {
+        "front": ["arch and leg drive", "where exactly on the chest the bar touches",
+                  "an elbow bend towards the feet at lockout (hidden when filmed end-on)"],
+        "angled": ["elbow flare and a tilting bar (they need the foot-end view)", "arch and leg drive",
+                   "where exactly the bar touches"],
+        "side": NOT_MEASURABLE["bench"],
+    },
 }
 
 
@@ -102,6 +113,7 @@ def context(report: dict, cfg: dict | None = None) -> dict:
         mode=report.get("mode"),
         total=s.get("total"), judged=s.get("judged"),
         side_filmed=report.get("side_analyzed"),
+        camera_view=report.get("view") if report.get("view_detected") else None,
         body_found_pct=report.get("person_found_pct"),
         faults=[{"check": f.get("check"), "label": text(f.get("check"), "label") or f.get("label"),
                  "where": f.get("where")} for f in s.get("faults", [])],
@@ -110,7 +122,8 @@ def context(report: dict, cfg: dict | None = None) -> dict:
         drift=[{k: x[k] for k in drift_keys if k in x} for x in report.get("drift", [])],
         best_rep=report.get("reference_rep"),
         worst_rep={"rep": worst.get("rep"), "failed": worst.get("checks")} if worst else None,
-        not_measurable=NOT_MEASURABLE.get(lift, []),
+        not_measurable=NOT_MEASURABLE_BY_VIEW.get(lift, {}).get(report.get("view") or "side")
+        or NOT_MEASURABLE.get(lift, []),
     ).items() if v not in (None, [], {})}
 
 

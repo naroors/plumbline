@@ -158,7 +158,8 @@ The four labelled clips so far are creators' clips, not yours. On two of them (`
 ### Milestone 3: "It generalizes"
 - [x] Squat, conventional deadlift and bench press added as `exercises/squat.yaml`, `deadlift.yaml`, `bench.yaml`. Each YAML now picks its rep signal (valley or, for the deadlift, peak), visible joints, judging gate, overlay lines, angle tags, ghost anchor, table columns and drift measures. Tested on generated stick-figure tracks (`tests/test_lifts.py`); the RDL gives identical results to before on the eval and the 8-rep set.
 - [x] Sumo deadlift added as its own lift (`exercises/sumo.yaml`); the existing deadlift is now "Conventional Deadlift" (id unchanged). Conventional shows a soft note when the start looks sumo-upright.
-- [ ] **Tune the new lifts:** 3+ labelled side-on clips each of squat, conventional and sumo deadlift, and bench (good and faulty), add them to `eval/labels.csv`, adjust the limits, then set `tuned: true` in the YAML.
+- [x] Bench is filmed from the foot end or at 45° instead of side on. The camera angle is detected from the video (`plumbline/view.py`: shoulder width against arm length) and each angle runs only the checks it can see; the foot-end view adds elbow flare, grip width and bar tilt, measured on both arms. Side-on bench clips still work with the old checks.
+- [ ] **Tune the new lifts:** 3+ labelled side-on clips each of squat, conventional and sumo deadlift, and bench from the foot end and at 45° (good and faulty; this also tunes the angle boundaries in `view.py`), add them to `eval/labels.csv`, adjust the limits, then set `tuned: true` in the YAML.
 - [ ] Add one front-view check (knees caving in or a lateral hip shift, as in reference image 2).
 - [ ] Run the unit tests and eval in CI (GitHub Actions) so threshold changes can't quietly break accuracy.
 

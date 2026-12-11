@@ -1,8 +1,8 @@
 # Plumbline
 
-Plumbline watches a video of you lifting and tells you what to fix. You film a set from the side, upload it, and get back the same video with your skeleton drawn over it, a joint angle readout, a rep by rep table, and one cue for your next set.
+Plumbline watches a video of you lifting and tells you what to fix. You film a set, upload it, and get back the same video with your skeleton drawn over it, a joint angle readout, a rep by rep table, and one cue for your next set.
 
-It knows five lifts, all filmed side on: the Romanian deadlift (RDL), the barbell back squat, the conventional deadlift, the sumo deadlift and the flat bench press. You pick the lift; it doesn't guess it. Only the RDL has been checked against labelled clips. The other four use first-guess limits and say so on the results screen (see [How accurate is it?](#how-accurate-is-it)).
+It knows five lifts: the Romanian deadlift (RDL), the barbell back squat, the conventional deadlift and the sumo deadlift, all filmed side on, and the flat bench press, filmed from the foot end of the bench or at 45°. You pick the lift; it doesn't guess it. Only the RDL has been checked against labelled clips. The other four use first-guess limits and say so on the results screen (see [How accurate is it?](#how-accurate-is-it)).
 
 ## How it works
 
@@ -10,8 +10,9 @@ The rule behind the whole project: code decides what's wrong, and AI only helps 
 
 A video goes through four steps.
 
-1. Tracking. Google MediaPipe's pose model (`pose_landmarker_heavy`) finds 33 body points in every frame. Plumbline uses the real frame timestamps, picks whichever side of your body faces the camera, and spots hard cuts so it never measures across an edit in a compilation clip.
-2. Measuring. From those points it works out angles over time: hip, knee, shin lean, how far the weight drifts in front of your mid-foot, and how your neck sits against your back. It smooths each signal and splits the set into reps. Each lift says which angle counts its reps: the hip angle for the RDL and both deadlifts, the knee for the squat, the elbow for the bench. Deadlift reps (conventional and sumo) start on the floor, so they are counted by their lockouts. Each rep gets a depth, a lowering time and a rising time.
+1. Tracking. Google MediaPipe's pose model (`pose_landmarker_heavy`) finds 33 body points in every frame. Plumbline uses the real frame timestamps, picks whichever side of your body faces the camera (for the bench filmed from the foot end it measures both arms), and spots hard cuts so it never measures across an edit in a compilation clip.
+2. Measuring. From those points it works out angles over time: hip, knee, shin lean, how far the weight drifts in front of your mid-foot, and how your neck sits against your back. It smooths each signal and splits the set into reps. Each lift says which angle counts its reps: the hip angle for the RDL and both deadlifts, the knee for the squat, and for the bench how high the wrists are above the shoulders (the elbow angle on older side-on clips). Deadlift reps (conventional and sumo) start on the floor, so they are counted by their lockouts. Each rep gets a depth, a lowering time and a rising time.
+   For the bench, the camera angle is worked out from the video first. A straight arm pointing up looks the same length from any level camera, so it serves as the yardstick: the two shoulders look far apart from the foot end, closer at 45° and on top of each other side on. Each angle runs only the checks it can see: from the foot end, depth, lockout, grip width, elbow flare and a tilting bar; at 45°, depth, wrists over elbows and lockout; side on (still accepted, no longer recommended), the original elbow-angle checks. The results screen says which angle it found.
 3. Checking. Each rep is compared against the rules in that lift's file in [`exercises/`](exercises/). If a joint was hidden or tracked with low confidence, that check is marked "can't judge" instead of guessed.
 4. Explaining. The failed checks are ranked by how many reps they showed up in, and the worst one becomes your cue. The annotated video draws each body line green when its check passes and red when it fails.
 
@@ -77,12 +78,13 @@ It got both clips it judged right. It refused the other two because a barbell pl
 
 ## Known limits
 
-- It only works from the side. Front view faults like knees caving in or a hip shift aren't supported.
+- Apart from the bench, it only works from the side. Front view faults like knees caving in or a hip shift aren't supported.
 - It can't see a rounded back. MediaPipe gives shoulder and hip points but nothing along the spine.
-- On the bench it can't see elbow flare or grip width, and on the squat it can't see knees caving in: none of those show from the side, so they aren't checked.
+- On the squat it can't see knees caving in: that doesn't show from the side, so it isn't checked.
+- Bench: elbow flare, grip width and a tilting bar are only checked from the foot end. From there, a lockout where the elbows bend towards your feet can be missed, because that bend points straight at the camera, and if the phone isn't in line with the bench, elbows that really are flared can read lower than they are (a clean set still reads right). The angle detection and all bench limits are first guesses and haven't been tried on a real foot-end or 45° clip yet.
 - Sumo vs conventional: you choose the style. From the side, a sumo stance makes the legs point partly at the camera, so knee and shin angles at the start aren't checked for sumo and its bar limits are looser. If a "conventional" set starts unusually upright, the results suggest it may have been sumo, as a note only.
-- The bench needs the camera at bench height, square to your side, with your arm in view.
-- Angles change if the phone isn't square to your side.
+- The bench needs the phone level, a little above bench height, with both arms and shoulders in view.
+- Angles change if the phone isn't square to your side (bench: if it isn't level).
 - If plates or equipment hide your joints, it abstains.
 
 ## Running it
@@ -143,7 +145,7 @@ On first visit the server asks `api.country.is` (or `ipapi.co` as a fallback) wh
 
 ## Filming tips
 
-Put the phone on the floor or a bench, side on, at about hip height. Get your whole body in frame, use decent light, and make sure nobody walks between you and the camera.
+Put the phone on the floor or a bench, side on, at about hip height. For the bench press, put it at the foot end of the bench facing you (or 45° off to one side), a little above bench height so your knees don't hide your shoulders. Get your whole body in frame, use decent light, and make sure nobody walks between you and the camera.
 
 ## Project layout
 

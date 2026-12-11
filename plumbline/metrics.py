@@ -5,6 +5,7 @@ visible, and which signal values (at the bottom, at the top, or the most/least o
 """
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -36,7 +37,15 @@ SIGNALS = {
     "elbow": ("shoulder", "elbow", "wrist"),       # shoulder-elbow-wrist angle (180 = locked out)
     "forearm": ("elbow", "wrist"),                 # forearm lean from vertical
     "bar_over_shoulder": ("shoulder", "elbow", "wrist"),  # wrist sideways from the shoulder / upper-arm length
+    # Bench from any level camera: a straight arm pointing up looks full length from every angle.
+    "bar_height": ("shoulder", "wrist"),           # wrist above the shoulder / arm length (about 1 = locked out)
+    "elbow_flare": ("shoulder", "elbow"),          # front view: upper arm out from the body line, degrees
+    "bar_tilt": ("wrist",),                        # front view, both arms: one wrist higher / arm length
 }
+# With both arms measured (bench from the front), the worse arm decides these; the rest are averaged.
+# Elbow flare is averaged on purpose: with the phone a little off the foot end, the near arm reads
+# too wide and the far arm too narrow by about the same amount, so the mean cancels it out.
+WORSE_ARM = {"elbow": np.fmin, "forearm": np.fmax, "bar_over_shoulder": np.fmax}
 
 
 def _angle(a, b, c):
@@ -95,16 +104,15 @@ class Series:
         raise AttributeError(name)
 
 
-def compute_series(track: PoseTrack, cfg: dict | None = None) -> Series:
-    cfg = cfg or {}
-    joints = tuple(cfg.get("track_joints", DEFAULT_TRACK))
-    S = pick_side(track, joints)
-    lm = track.lm
-    P = {k: lm[:, i, :2] for k, i in S.items()}
-    V = {k: np.nan_to_num(lm[:, i, 3]) >= MIN_VISIBILITY for k, i in S.items()}
-    vis = np.nanmin(lm[:, [S[k] for k in joints], 3], axis=1)
-    visible = np.nan_to_num(vis) >= MIN_VISIBILITY
+def _robust_len(a, b) -> float:
+    """A body segment's real length: its longest look over the clip (90th percentile, so a
+    glitch can't set it). Arms point straight up at lockout, square to any level camera."""
+    d = _dist(a, b)
+    return float(np.nanpercentile(d, 90)) if np.isfinite(d).any() else float("nan")
 
+
+def _raw_signals(P: dict) -> dict:
+    """Every signal for one side of the body, before visibility gating and smoothing."""
     midfoot = (P["heel"] + P["toe"]) / 2
     facing = np.sign(np.nanmedian(P["toe"][:, 0] - P["heel"][:, 0])) or 1.0
     leg_len = _dist(P["hip"], P["knee"]) + _dist(P["knee"], P["ankle"])
@@ -128,10 +136,23 @@ def compute_series(track: PoseTrack, cfg: dict | None = None) -> Series:
         "forearm": _from_vertical(P["wrist"], P["elbow"]),
         "bar_over_shoulder": np.abs(P["wrist"][:, 0] - P["shoulder"][:, 0]) / (_dist(P["shoulder"], P["elbow"]) + 1e-9),
     }
+    arm = _robust_len(P["shoulder"], P["wrist"])
+    raw["bar_height"] = (P["shoulder"][:, 1] - P["wrist"][:, 1]) / (arm + 1e-9)
+    # Elbow flare seen from the foot end: the image shows the upper arm's sideways and up/down parts;
+    # whatever length is missing points along the body, towards the camera. 90° = arms straight out.
+    upper = _robust_len(P["shoulder"], P["elbow"])
+    ux = (P["elbow"][:, 0] - P["shoulder"][:, 0]) / (upper + 1e-9)
+    uy = (P["elbow"][:, 1] - P["shoulder"][:, 1]) / (upper + 1e-9)
+    along = np.sqrt(np.clip(1 - ux ** 2 - uy ** 2, 0, None))
+    raw["elbow_flare"] = np.degrees(np.arctan2(np.abs(ux), along))
+    raw["bar_tilt"] = np.full(len(ux), np.nan)     # needs both arms: filled in by compute_series
+    return raw
+
+
+def _gated(raw: dict, V: dict, visible: np.ndarray, own: bool) -> dict:
     # "body": a frame counts only when the lift's key joints are all seen (the RDL's original rule).
     # "own": each signal needs only its own joints, so a plate hiding the shins doesn't blank the torso.
-    own = cfg.get("gate", "body") == "own"
-    sig = {}
+    out = {}
     for name, arr in raw.items():
         ok = visible.copy() if not own else np.ones(len(arr), bool)
         if own or name not in ("hip", "knee", "torso", "shin", "head", "load_offset"):
@@ -139,8 +160,42 @@ def compute_series(track: PoseTrack, cfg: dict | None = None) -> Series:
                 ok &= V[j]
         arr = arr.astype(float).copy()
         arr[~ok] = np.nan
-        sig[name] = _smooth(arr, track.segment, track.fps)
-    return Series(track.t_ms / 1000.0, sig, visible, "left" if S is L else "right")
+        out[name] = arr
+    return out
+
+
+def compute_series(track: PoseTrack, cfg: dict | None = None) -> Series:
+    """cfg "sides": "one" (default) measures the side facing the camera; "both" measures both arms
+    (bench from the front) and keeps the worse arm for the checks in WORSE_ARM."""
+    cfg = cfg or {}
+    joints = tuple(cfg.get("track_joints", DEFAULT_TRACK))
+    own = cfg.get("gate", "body") == "own"
+    lm = track.lm
+
+    def side(S):
+        P = {k: lm[:, i, :2] for k, i in S.items()}
+        V = {k: np.nan_to_num(lm[:, i, 3]) >= MIN_VISIBILITY for k, i in S.items()}
+        visible = np.nan_to_num(np.nanmin(lm[:, [S[k] for k in joints], 3], axis=1)) >= MIN_VISIBILITY
+        return P, V, visible, _gated(_raw_signals(P), V, visible, own)
+
+    if cfg.get("sides") == "both":
+        (PL, VL, visL, gl), (PR, VR, visR, gr) = side(L), side(R)
+        visible = visL | visR
+        with warnings.catch_warnings(), np.errstate(all="ignore"):
+            warnings.simplefilter("ignore", RuntimeWarning)   # all-NaN frames: one arm hidden
+            raw = {name: WORSE_ARM[name](gl[name], gr[name]) if name in WORSE_ARM
+                   else np.nanmean(np.stack([gl[name], gr[name]]), axis=0) for name in gl}
+            arm = np.nanmean([_robust_len(PL["shoulder"], PL["wrist"]), _robust_len(PR["shoulder"], PR["wrist"])])
+            tilt = np.abs(PL["wrist"][:, 1] - PR["wrist"][:, 1]) / (arm + 1e-9)
+        tilt[~(VL["wrist"] & VR["wrist"])] = np.nan
+        raw["bar_tilt"] = tilt
+        side_name = "both"
+    else:
+        S = pick_side(track, joints)
+        _, _, visible, raw = side(S)
+        side_name = "left" if S is L else "right"
+    sig = {name: _smooth(arr, track.segment, track.fps) for name, arr in raw.items()}
+    return Series(track.t_ms / 1000.0, sig, visible, side_name)
 
 
 @dataclass

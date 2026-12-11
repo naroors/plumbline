@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 
 import cv2
 import numpy as np
 
-from plumbline import feedback, i18n, metrics, pose, render, rules
+from plumbline import feedback, i18n, metrics, pose, render, rules, view
 
 
 def analyze(video: str, lift: str = "rdl", crop: str | None = None, out: str = "out", use_llm: bool = True,
@@ -23,7 +24,6 @@ def analyze(video: str, lift: str = "rdl", crop: str | None = None, out: str = "
     out_dir.mkdir(parents=True, exist_ok=True)
     cfg = rules.load_exercise(lift)
     lang = i18n.norm(lang)
-    loc = i18n.localize_exercise(cfg, lang)   # check texts in the user's language, for feedback and the overlay
     step = on_step or (lambda n, label: None)
 
     step(1, "Tracking your body")
@@ -31,6 +31,12 @@ def analyze(video: str, lift: str = "rdl", crop: str | None = None, out: str = "
     track = pose.extract(video, crop)
     found = float(np.mean(np.isfinite(track.lm[:, 23, 0])))
     print(f"      {len(track.t_ms)} frames, person found in {found:.0%}, {track.n_segments} segment(s)")
+    # Lifts filmable from several angles (the bench): find the camera angle, keep that angle's checks.
+    seen = view.detect(track) if cfg.get("views") else None
+    cfg = view.resolve(cfg, seen and seen["view"])
+    if seen:
+        print(f"      camera angle: {cfg['view']} (shoulder width / arm length {seen['ratio']})")
+    loc = i18n.localize_exercise(cfg, lang)   # check texts in the user's language, for feedback and the overlay
 
     step(2, "Measuring angles and reps")
     print("[2/4] Measuring angles and reps ...")
@@ -66,6 +72,7 @@ def analyze(video: str, lift: str = "rdl", crop: str | None = None, out: str = "
 
     report = dict(
         video=str(video), exercise=cfg["name"], lift=lift, lang=lang, side_analyzed=series.side, notes=track.notes,
+        view=cfg.get("view", "side"), view_detected=bool(seen), view_ratio=seen and seen["ratio"],
         mode="reps" if reps else unit + "s", person_found_pct=round(found * 100, 1),
         results=results, detail=detail, drift=rules.drift(cfg, reps) if reps else [],
         reference_rep=ref.index if ref else None, worst=worst,
@@ -77,10 +84,23 @@ def analyze(video: str, lift: str = "rdl", crop: str | None = None, out: str = "
         style_note=rules.style_note(cfg, reps),
         drift_better=((cfg.get("drift") or {}).get("depth") or {}).get("better", "higher"),
     )
+    report = json_safe(report)
     (out_dir / "report.json").write_text(json.dumps(report, indent=2, default=float), encoding="utf-8")
     (out_dir / "feedback.txt").write_text(text + "\n", encoding="utf-8")
     print(f"\nFeedback ({source}):\n{text}\n\nSaved to {out_dir.resolve()}")
     return report
+
+
+def json_safe(x):
+    """NaN and infinity become None. Lifts without a depth measure (bench, deadlifts) have NaN depths,
+    and the web server refuses to send NaN as JSON, so those results would never load."""
+    if isinstance(x, (float, np.floating)):
+        return float(x) if math.isfinite(x) else None
+    if isinstance(x, dict):
+        return {k: json_safe(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [json_safe(v) for v in x]
+    return x
 
 
 def _miss(check: dict, value) -> float:

@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 
-from plumbline import feedback, i18n, metrics, render, rules  # noqa: E402
+from plumbline import feedback, i18n, metrics, render, rules, view  # noqa: E402
 from plumbline.metrics import L, R  # noqa: E402
 from plumbline.pose import PoseTrack  # noqa: E402
 
@@ -74,6 +74,8 @@ def make_track(pose_fn, a, b, reps=4, move_s=2.0, hold_s=0.6):
 
 def analyse(lift, track):
     cfg = rules.load_exercise(lift)
+    if cfg.get("views"):
+        cfg = view.resolve(cfg, view.detect(track)["view"])
     series = metrics.compute_series(track, cfg)
     reps = metrics.find_reps(series, track, cfg)
     results = [dict(id=r.index, checks=rules.evaluate_rep(cfg, r)) for r in reps]
@@ -166,6 +168,162 @@ class Lifts(unittest.TestCase):
                     render.render(str(video), out, track, series, loc, reps, None, lang="pl",
                                   ghost=rules.reference_rep(reps, cfg))
                     self.assertGreater(out.stat().st_size, 1000)
+
+
+def bench_3d(p, yaw):
+    """Bench seen by a level camera turned `yaw` degrees from the foot end (0 = front, 45, 90 = side).
+    Body frame: x to the lifter's left, y up, z towards the feet. p: lift (0 = arms straight up,
+    1 = the bottom), dip (elbows below shoulder level at the bottom, degrees), flare (upper arm out from
+    the body line), grip (wrist outside the elbow, px), tilt (right hand lower, px)."""
+    d, f = math.radians(p["dip"]), math.radians(p["flare"])
+    a = p["lift"]
+    out = {}
+    for sign, side in ((1, "L"), (-1, "R")):
+        sh = np.array([sign * 100.0, 0.0, 0.0])
+        up = np.array([0.0, 1.0, 0.0])
+        low = np.array([sign * math.cos(d) * math.sin(f), -math.sin(d), math.cos(d) * math.cos(f)])
+        u = (1 - a) * up + a * low
+        u /= np.linalg.norm(u)
+        el = sh + UPPER * u
+        fore = np.array([sign * p["grip"] / FORE, 1.0, 0.0])    # forearm points up; grip moves the wrist out
+        wr = el + FORE * fore / np.linalg.norm(fore)
+        if sign < 0:
+            el, wr = el - [0, p["tilt"], 0], wr - [0, p["tilt"], 0]
+        y = math.radians(yaw)
+        proj = lambda q: np.array([500 + q[0] * math.cos(y) + q[2] * math.sin(y), 600 - q[1]])   # noqa: E731
+        hip = np.array([sign * 90.0, 0.0, 450.0])
+        pts = dict(shoulder=sh, elbow=el, wrist=wr, hip=hip, ear=np.array([sign * 60.0, 20.0, -100.0]),
+                   knee=hip + [0, 150, 250], ankle=hip + [0, -300, 350], heel=hip + [0, -310, 330],
+                   toe=hip + [0, -310, 420])
+        for k, q in pts.items():
+            out[(side, k)] = proj(q)
+    return out
+
+
+def make_bench_track(a, b, yaw, reps=4, move_s=2.0, hold_s=0.6):
+    """Both arms visible (as from the foot end or at 45°), reps going a -> b -> a."""
+    s = [0.0] * int(hold_s * FPS)
+    for _ in range(reps):
+        s += list((1 - np.cos(np.linspace(0, 2 * np.pi, int(move_s * FPS)))) / 2) + [0.0] * int(hold_s * FPS)
+    lm = np.full((len(s), 33, 4), np.nan)
+    for i, w in enumerate(s):
+        p = {k: a[k] + w * (b[k] - a[k]) for k in a}
+        for (side, k), xy in bench_3d(p, yaw).items():
+            j = (L if side == "L" else R)[k]
+            lm[i, j, :2], lm[i, j, 2], lm[i, j, 3] = xy, 0.0, 0.99
+    return PoseTrack(width=1000, height=1000, fps=FPS, t_ms=np.arange(len(s)) * 1000.0 / FPS, lm=lm,
+                     segment=np.zeros(len(s), int), crop=(0, 0, 1000, 1000))
+
+
+# Top: arms straight up. Bottom: elbows 25° below the shoulders, flared 55°, forearms vertical.
+B_TOP = dict(lift=0.0, dip=25.0, flare=55.0, grip=0.0, tilt=0.0)
+B_BOTTOM = dict(B_TOP, lift=1.0)
+BENCH_FAULTS = {   # view -> check -> (top, bottom)
+    "front": {
+        "depth": (None, dict(B_BOTTOM, dip=-15.0)),               # elbows stay above the shoulders
+        "elbow_flare": (None, dict(B_BOTTOM, flare=88.0)),
+        "grip_stack": (None, dict(B_BOTTOM, grip=90.0)),          # wrists well outside the elbows
+        "bar_level": (None, dict(B_BOTTOM, tilt=70.0)),           # right hand drops lower
+        "lockout": (dict(B_TOP, lift=0.35), None),               # stops short of straight arms
+    },
+    "angled": {
+        "depth": (None, dict(B_BOTTOM, dip=-15.0)),
+        "forearm_stack": (None, dict(B_BOTTOM, grip=130.0)),     # sideways looks shorter at 45°
+        "lockout": (dict(B_TOP, lift=0.35), None),
+    },
+}
+
+
+class BenchViews(unittest.TestCase):
+    """The bench is filmed from the foot end or at 45°: the angle is found from the video and only
+    that angle's checks run."""
+
+    def test_the_camera_angle_is_detected(self):
+        for yaw, want in ((0, "front"), (45, "angled"), (90, "side")):
+            with self.subTest(yaw=yaw):
+                self.assertEqual(view.detect(make_bench_track(B_TOP, B_BOTTOM, yaw))["view"], want)
+        # The old side-on tracks (far arm hidden, drawn on top of the near one) still read as side.
+        self.assertEqual(view.detect(make_track(bench_pose, BENCH_TOP, BENCH_BOTTOM))["view"], "side")
+
+    def test_each_view_runs_only_its_own_checks(self):
+        cfg = rules.load_exercise("bench")
+        for v, spec in cfg["views"].items():
+            with self.subTest(view=v):
+                r = view.resolve(cfg, v)
+                self.assertEqual(list(r["checks"]), spec["checks"])
+                self.assertEqual([c["id"] for c in r["columns"]], spec["columns"])
+                self.assertNotIn("views", r)
+                for c in r["columns"]:
+                    if "check" in c:
+                        self.assertIn(c["check"], r["checks"], c["id"])
+        self.assertNotIn("view", view.resolve({"checks": {}}, "front"))     # lifts without views are untouched
+
+    def test_clean_sets_pass_from_the_front_and_at_45(self):
+        for yaw in (0, 45):
+            with self.subTest(yaw=yaw):
+                cfg, series, reps, summary, faults = analyse("bench", make_bench_track(B_TOP, B_BOTTOM, yaw))
+                self.assertEqual(len(reps), 4)
+                self.assertEqual(summary["judged"], 4)
+                self.assertEqual(faults, set(), f"{cfg['view']}: {faults} {reps[0].values}")
+                self.assertEqual(series.side, "both" if yaw == 0 else series.side)
+
+    def test_a_phone_a_little_off_the_foot_end_doesnt_invent_flare(self):
+        # The near arm reads too wide and the far arm too narrow by the same amount: the average holds.
+        for yaw in (15, 20, 30):
+            with self.subTest(yaw=yaw):
+                cfg, _, reps, _, faults = analyse("bench", make_bench_track(B_TOP, B_BOTTOM, yaw))
+                self.assertEqual(cfg["view"], "front")
+                self.assertEqual(faults, set())
+                self.assertAlmostEqual(reps[0].values["elbow_flare@bottom"], 55.0, delta=2)
+
+    def test_each_fault_is_flagged_only_where_it_can_be_seen(self):
+        for v, yaw in (("front", 0), ("angled", 45)):
+            for check, (a2, b2) in BENCH_FAULTS[v].items():
+                with self.subTest(view=v, check=check):
+                    cfg, _, reps, _, faults = analyse("bench", make_bench_track(a2 or B_TOP, b2 or B_BOTTOM, yaw))
+                    self.assertEqual(cfg["view"], v)
+                    self.assertEqual(len(reps), 4)
+                    self.assertIn(check, faults, reps[0].values)
+
+    def test_front_overlay_draws_both_arms(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            track = make_bench_track(B_TOP, B_BOTTOM, 0, reps=3)
+            cfg, series, reps, _, _ = analyse("bench", track)
+            video = Path(tmp) / "front.mp4"
+            w = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"mp4v"), FPS, (1000, 1000))
+            for _ in range(len(track.t_ms)):
+                w.write(np.zeros((1000, 1000, 3), np.uint8))
+            w.release()
+            out = Path(tmp) / "front_out.mp4"
+            render.render(str(video), out, track, series, i18n.localize_exercise(cfg, "en"), reps, None,
+                          ghost=rules.reference_rep(reps, cfg))
+            cap = cv2.VideoCapture(str(out))
+            cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+            ok, img = cap.read()
+            cap.release()
+            self.assertTrue(ok)
+            # Arms straight up at the start: a line above each shoulder (x = 400 and x = 600).
+            for x in (400, 600):
+                self.assertGreater(img[420:560, x - 6:x + 6].max(), 100, x)
+
+
+class ReportJson(unittest.TestCase):
+    def test_lifts_without_a_depth_measure_still_reach_the_browser(self):
+        # Bench and deadlift reps have no depth (NaN). The web server can't send NaN as JSON, so a
+        # report holding one would never load: cli.json_safe turns it into null.
+        from starlette.responses import JSONResponse
+        import cli
+        for lift, track in (("bench", make_bench_track(B_TOP, B_BOTTOM, 0)),
+                            ("deadlift", make_track(standing_pose, DL_FLOOR, DL_TOP))):
+            with self.subTest(lift=lift):
+                _, _, reps, summary, _ = analyse(lift, track)
+                detail = [r.as_dict() for r in reps]
+                self.assertTrue(any(isinstance(d["depth"], float) and math.isnan(d["depth"]) for d in detail))
+                with self.assertRaises(ValueError):
+                    JSONResponse({"detail": detail})
+                safe = cli.json_safe({"detail": detail, "summary": summary})
+                JSONResponse(safe)
+                self.assertIsNone(safe["detail"][0]["depth"])
 
 
 class DeadliftStyles(unittest.TestCase):

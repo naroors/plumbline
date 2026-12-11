@@ -245,6 +245,9 @@ function renderResultText(rep) {
   const sn = rep.style_note, snText = sn && tr(EXINFO[curLift]?.style_note, "text", "");
   $("style-note").hidden = !snText;
   if (snText) $("style-note").textContent = snText.replace("{value}", sn.value);
+  // Lifts filmable from several angles (the bench): say which angle was found and what it can't see.
+  $("view-note").hidden = !rep.view_detected;
+  if (rep.view_detected) $("view-note").textContent = `${t("res.view", { view: t("view." + rep.view) })} ${t("res.view_" + rep.view)}`;
   $("res-exercise").textContent = t("res.measured", { exercise: exName(rep.exercise), n: s.total, unit: unitWord(unit, s.total) });
   let state;
   if (s.judged === 0) {

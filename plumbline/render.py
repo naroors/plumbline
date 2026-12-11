@@ -132,6 +132,7 @@ def _ghost_points(track, S, pts, r, ref, i, torso=None, anchor="ankle", chain=("
 def render(video_path, out_path, track, series, cfg, reps, seg_verdicts=None, lang="en", ghost=None):
     T = lambda key, **kw: i18n.msg(lang, key, **kw)  # noqa: E731  overlay text in the user's language
     S = L if series.side == "left" else R
+    both = series.side == "both"      # bench from the front: draw both arms (S = right, L = the other)
     cap = cv2.VideoCapture(str(video_path))
     cx, cy, cw, ch = track.crop
     cw -= cw % 2
@@ -170,6 +171,7 @@ def render(video_path, out_path, track, series, cfg, reps, seg_verdicts=None, la
             break
         img = frame[cy:cy + ch, cx:cx + cw].copy()
         pts = {k: track.lm[i, idx, :2] for k, idx in S.items()}
+        bodies = [pts, {k: track.lm[i, idx, :2] for k, idx in L.items()}] if both else [pts]
         status = frame_line_status(cfg, series, i) if series.visible[i] else {}
         r = rep_of_frame.get(i)
 
@@ -190,8 +192,8 @@ def render(video_path, out_path, track, series, cfg, reps, seg_verdicts=None, la
 
         # 1. Lines, each with a dark underlay so they hold up on bright gym backgrounds.
         drawn = []
-        for name, (a, b) in lines.items():
-            pa, pb = pts[a], pts[b]
+        for (name, (a, b)), body in ((ln, body) for body in bodies for ln in lines.items()):
+            pa, pb = body[a], body[b]
             if not (_ok(pa) and _ok(pb)):
                 continue
             st = status.get(name)
@@ -208,10 +210,11 @@ def render(video_path, out_path, track, series, cfg, reps, seg_verdicts=None, la
                 _arc(img, pts[joint], pts[n1], pts[n2], arc_r, BGR["text"], max(1, thick // 2))
 
         # 3. Joint dots: off-white with a dark ring.
-        for k in ("shoulder", "hip", "knee", "ankle", "wrist", "ear"):
-            if _ok(pts[k]):
-                cv2.circle(img, _ipt(pts[k]), dot_r + 1, BGR["deep"], -1, cv2.LINE_AA)
-                cv2.circle(img, _ipt(pts[k]), dot_r - 1, BGR["text"], -1, cv2.LINE_AA)
+        for body in bodies:
+            for k in ("shoulder", "hip", "knee", "ankle", "wrist", "ear"):
+                if _ok(body[k]):
+                    cv2.circle(img, _ipt(body[k]), dot_r + 1, BGR["deep"], -1, cv2.LINE_AA)
+                    cv2.circle(img, _ipt(body[k]), dot_r - 1, BGR["text"], -1, cv2.LINE_AA)
 
         # 4. Readout tags: translucent dark boxes drawn now, text drawn with PIL below.
         tags = []

@@ -1,28 +1,34 @@
-# Flat barbell bench press, filmed from the side at bench height.
-# NOT TUNED: these thresholds are first guesses from coaching norms, not yet checked against
-# labelled clips. Expect false flags until they are (see eval/).
-# Elbow flare and grip width can't be seen from the side, so they aren't checked.
+# Flat barbell bench press. Film it from the foot end of the bench, or 45° off to one side.
+# The camera angle is worked out from the video (plumbline/view.py) and only the checks that
+# angle can honestly see are run (`views:` below):
+#   front  (foot end): depth, lockout, grip width, elbow flare, bar level. Both arms are measured.
+#   angled (about 45°): depth, wrists over elbows, lockout. Flare and bar level need the front.
+#   side   (90°): still works for older clips, but isn't recommended: flare, grip and a tilting bar
+#          can't be seen from there.
+# NOT TUNED: every limit here, and the view boundaries in view.py, are first guesses from coaching
+# norms, not yet checked against labelled clips. Expect false flags until they are (see eval/).
 name: Bench Press
-view: side
+view: front_or_45           # what the lift picker says; the real angle is detected per video
 order: 5
 tuned: false
 film:                       # filming tips shown when this lift is picked
-  - Side-on, camera at 90°
-  - Phone at bench height
-  - Your shoulder, arm, hip and the bar in frame
-  - Nobody standing between you and the camera
+  - At the foot end, in line with the bench and facing you, or 45° off to one side
+  - Phone a little above bench height, so your knees don't hide your shoulders
+  - Both arms, both shoulders and the bar in frame the whole set
+  - Straight from the foot end checks the most, elbow flare and a tilting bar included
   - Three or more reps
 film_figure: false          # the standing-lifter drawing doesn't fit a lift done lying down
 i18n:
   pl:
     name: "Wyciskanie na ławce"
     film:
-      - "Z boku, kamera pod kątem 90°"
-      - "Telefon na wysokości ławki"
-      - "Bark, ręka, biodro i sztanga w kadrze"
-      - "Nikt nie stoi między tobą a kamerą"
+      - "Od strony nóg, w linii ławki, przodem do ciebie, albo pod kątem 45° z boku"
+      - "Telefon trochę wyżej niż ławka, żeby kolana nie zasłaniały barków"
+      - "Obie ręce, oba barki i sztanga w kadrze przez całą serię"
+      - "Prosto od strony nóg sprawdzisz najwięcej, także łokcie i krzywą sztangę"
       - "Trzy lub więcej powtórzeń"
 
+# Defaults: the side view (the original setup). `views:` overrides them per detected angle.
 # A rep: the elbow angle goes down (bar to chest) and back up.
 rep: {signal: elbow, mode: valley, min_range: 40}
 track_joints: [shoulder, elbow, wrist, hip]   # lying down: the legs often aren't in view
@@ -36,10 +42,46 @@ lines: [torso, neck, upper_arm, forearm, thigh]
 readouts: [elbow]
 ghost: {anchor: shoulder, chain: [shoulder, elbow, wrist]}
 
+views:
+  side:
+    checks: [touch, forearm_vertical, lockout, bar_over_shoulder]
+    columns: [elbow, forearm, lockout]
+  angled:
+    # A vertical distance looks the same from any level camera, so depth is how high the wrists
+    # still are above the shoulders, as a share of arm length. The 2D elbow angle isn't trusted here.
+    rep: {signal: bar_height, mode: valley, min_range: 0.3}
+    judge_when: {metric: bar_height, max: 0.6}
+    track_joints: [shoulder, elbow, wrist]
+    lines: [torso, upper_arm, forearm]
+    checks: [depth, forearm_stack, lockout]
+    columns: [depth, forearm_a, lockout]
+  front:
+    rep: {signal: bar_height, mode: valley, min_range: 0.3}
+    judge_when: {metric: bar_height, max: 0.6}
+    track_joints: [shoulder, elbow, wrist]
+    sides: both               # both arms: the worse arm decides lockout and grip; flare is the average
+    lines: [upper_arm, forearm]
+    readouts: []              # a 2D elbow angle seen end-on isn't the real angle: no tag
+    checks: [depth, grip_stack, lockout, elbow_flare, bar_level]
+    columns: [depth, flare, grip, tilt, lockout]
+
 columns:
   - {id: elbow, metric: elbow, at: bottom, label: Elbow, check: touch, footer: true, i18n: {pl: {label: Łokieć}}}
   - {id: forearm, metric: forearm, at: bottom, label: Forearm, check: forearm_vertical, i18n: {pl: {label: Przedramię}}}
   - {id: lockout, metric: elbow, at: top, label: Lockout, check: lockout, footer: true, i18n: {pl: {label: Wyprost}}}
+  - {id: depth, metric: bar_height, at: bottom, unit: "%", label: Bar height, check: depth,
+     note: "how high your wrists still are above your shoulders at the bottom, as % of arm length (lower = deeper)",
+     i18n: {pl: {label: Wysokość sztangi, note: "jak wysoko nadgarstki są jeszcze nad barkami na dole, w % długości ręki (mniej = głębiej)"}}}
+  - {id: forearm_a, metric: forearm, at: bottom, label: Forearm, check: forearm_stack, i18n: {pl: {label: Przedramię}}}
+  - {id: grip, metric: forearm, at: bottom, label: Forearm, check: grip_stack,
+     note: "forearm lean from vertical at the bottom, seen from the front (the worse arm)",
+     i18n: {pl: {label: Przedramię, note: "odchylenie przedramienia od pionu na dole, widziane z przodu (gorsza ręka)"}}}
+  - {id: flare, metric: elbow_flare, at: bottom, label: Elbows, check: elbow_flare,
+     note: "upper arm out from your body at the bottom: 90° = straight out to the sides (both arms averaged)",
+     i18n: {pl: {label: Łokcie, note: "ramię odwiedzione od tułowia na dole: 90° = prosto w bok (średnia obu rąk)"}}}
+  - {id: tilt, metric: bar_tilt, at: max, unit: "%", label: Bar tilt, check: bar_level,
+     note: "the biggest height difference between your hands during the rep, as % of arm length",
+     i18n: {pl: {label: Przechył, note: "największa różnica wysokości dłoni w powtórzeniu, w % długości ręki"}}}
 
 checks:
   touch:
@@ -49,6 +91,22 @@ checks:
     phase: bottom
     max: 105
     line: upper_arm
+    fault: "The bar stops short of your chest."
+    cue: "Lower the bar all the way to your chest before pressing."
+    i18n:
+      pl:
+        label: "Sztanga schodzi do klatki"
+        short: "Za krótki ruch"
+        fault: "Sztanga zatrzymuje się przed klatką piersiową."
+        cue: "Opuszczaj sztangę aż do klatki, dopiero potem wyciskaj."
+  depth:
+    label: Bar comes down to the chest
+    short: Stopping short
+    metric: bar_height      # wrists above the shoulders at the bottom / arm length
+    phase: bottom
+    max: 0.4
+    unit: ""
+    line: forearm
     fault: "The bar stops short of your chest."
     cue: "Lower the bar all the way to your chest before pressing."
     i18n:
@@ -72,10 +130,40 @@ checks:
         short: "Przedramiona pochylone"
         fault: "Przedramiona są pochylone na dole, więc sztanga nie jest nad łokciami."
         cue: "Opuszczaj sztangę tam, gdzie przedramiona są pionowo, zwykle na dół klatki."
+  forearm_stack:
+    label: Wrists over elbows at the bottom
+    short: Forearms tilted
+    metric: forearm
+    phase: bottom
+    max: 25
+    line: forearm
+    fault: "At the bottom your wrists aren't stacked over your elbows."
+    cue: "At the bottom, keep your wrists straight above your elbows."
+    i18n:
+      pl:
+        label: "Nadgarstki nad łokciami na dole"
+        short: "Przedramiona pochylone"
+        fault: "Na dole nadgarstki nie są ustawione nad łokciami."
+        cue: "Na dole trzymaj nadgarstki prosto nad łokciami."
+  grip_stack:
+    label: Grip width matches your elbows
+    short: Grip too wide or too narrow
+    metric: forearm         # seen from the front: wrists outside or inside the elbows
+    phase: bottom
+    max: 25
+    line: forearm
+    fault: "Seen from the front, your forearms lean at the bottom: your grip is wider or narrower than your elbows."
+    cue: "Set your grip so your forearms are vertical at the bottom, seen from the front."
+    i18n:
+      pl:
+        label: "Szerokość chwytu pasuje do łokci"
+        short: "Chwyt za szeroki lub za wąski"
+        fault: "Z przodu widać, że przedramiona są pochylone na dole: chwyt jest szerszy lub węższy niż łokcie."
+        cue: "Ustaw chwyt tak, by przedramiona były pionowo na dole, patrząc z przodu."
   lockout:
     label: Full lockout at the top
     short: Not locking out
-    metric: elbow           # elbow angle at the top
+    metric: elbow           # elbow angle at the top (a straight arm looks straight from any angle)
     phase: top
     min: 155
     line: forearm
@@ -87,6 +175,38 @@ checks:
         short: "Brak pełnego wyprostu"
         fault: "Nie prostujesz rąk do końca na górze."
         cue: "Wyciskaj, aż łokcie będą proste, zanim zaczniesz kolejne powtórzenie."
+  elbow_flare:
+    label: Elbows tucked, not flared
+    short: Elbows flared
+    metric: elbow_flare     # upper arm out from the body line at the bottom, front view only
+    phase: bottom
+    max: 75
+    line: upper_arm
+    fault: "Your elbows flare out to the sides at the bottom, which loads the front of your shoulders."
+    cue: "Tuck your elbows a little as you lower the bar, to about 45–70° from your body."
+    i18n:
+      pl:
+        label: "Łokcie przy ciele, nie na boki"
+        short: "Łokcie na boki"
+        fault: "Na dole łokcie uciekają na boki, co obciąża przód barków."
+        cue: "Opuszczając sztangę, przybliż łokcie do ciała, na około 45–70° od tułowia."
+  bar_level:
+    label: Bar stays level
+    short: Bar tilting
+    metric: bar_tilt        # one hand higher than the other / arm length, front view only
+    phase: bottom
+    at: max                 # the worst moment of the rep
+    max: 0.15
+    unit: ""
+    line: forearm
+    fault: "One side of the bar rises or sinks more than the other."
+    cue: "Press both hands at the same speed and keep the bar level."
+    i18n:
+      pl:
+        label: "Sztanga w poziomie"
+        short: "Sztanga się przechyla"
+        fault: "Jedna strona sztangi unosi się lub opada bardziej niż druga."
+        cue: "Wyciskaj obiema rękami równo i trzymaj sztangę poziomo."
   bar_over_shoulder:
     label: Bar over the shoulder at the top
     short: Bar finishing out of line

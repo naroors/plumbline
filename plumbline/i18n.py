@@ -58,8 +58,8 @@ MESSAGES = {
         "bad_model": "'{m}' isn't a valid model ID (like openai/gpt-4o-mini).",
         "too_many_models": "Keep it to {n} models or fewer.",
         # template feedback
-        "fb_unjudged": ("I couldn't judge this video: I never saw a clear side view of a full rep. "
-                        "Film from the side, phone at hip height, whole body in frame."),
+        "fb_unjudged": ("I couldn't judge this video: I never saw a clear view of a full rep. "
+                        "Follow the filming tips for this lift: steady phone, the whole movement in frame, nothing in the way."),
         "fb_all_pass": "All measured checks passed on {n} {unit}. Keep filming your sets so we can track drift over time.",
         "fb_main": "Main issue: {fault} (seen in {unit} {where} of {total}).",
         "fb_also": "Also: {fault} ({unit} {where}).",
@@ -82,8 +82,8 @@ MESSAGES = {
         "bad_key": "Ten klucz wygląda na niepoprawny: 8–300 znaków, bez spacji.",
         "bad_model": "'{m}' nie jest poprawnym identyfikatorem modelu (np. openai/gpt-4o-mini).",
         "too_many_models": "Maksymalnie {n} modeli.",
-        "fb_unjudged": ("Nie udało się ocenić tego nagrania: nie było wyraźnego widoku z boku na pełne powtórzenie. "
-                        "Nagrywaj z boku, telefon na wysokości bioder, całe ciało w kadrze."),
+        "fb_unjudged": ("Nie udało się ocenić tego nagrania: nie było wyraźnego widoku na pełne powtórzenie. "
+                        "Nagraj zgodnie ze wskazówkami dla tego ćwiczenia: stabilny telefon, cały ruch w kadrze, nic nie zasłania."),
         "fb_all_pass": "Wszystkie mierzone elementy zaliczone ({n} {unit}). Nagrywaj kolejne serie, żeby śledzić zmiany w czasie.",
         "fb_main": "Główny problem: {fault} (widoczne: {unit} {where} z {total}).",
         "fb_also": "Także: {fault} ({unit} {where}).",
