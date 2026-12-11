@@ -1,0 +1,110 @@
+# Flat barbell bench press, filmed from the side at bench height.
+# NOT TUNED: these thresholds are first guesses from coaching norms, not yet checked against
+# labelled clips. Expect false flags until they are (see eval/).
+# Elbow flare and grip width can't be seen from the side, so they aren't checked.
+name: Bench Press
+view: side
+order: 5
+tuned: false
+film:                       # filming tips shown when this lift is picked
+  - Side-on, camera at 90°
+  - Phone at bench height
+  - Your shoulder, arm, hip and the bar in frame
+  - Nobody standing between you and the camera
+  - Three or more reps
+film_figure: false          # the standing-lifter drawing doesn't fit a lift done lying down
+i18n:
+  pl:
+    name: "Wyciskanie na ławce"
+    film:
+      - "Z boku, kamera pod kątem 90°"
+      - "Telefon na wysokości ławki"
+      - "Bark, ręka, biodro i sztanga w kadrze"
+      - "Nikt nie stoi między tobą a kamerą"
+      - "Trzy lub więcej powtórzeń"
+
+# A rep: the elbow angle goes down (bar to chest) and back up.
+rep: {signal: elbow, mode: valley, min_range: 40}
+track_joints: [shoulder, elbow, wrist, hip]   # lying down: the legs often aren't in view
+gate: own
+show_torso: false
+
+# Bottom-position checks apply once the elbows are bent past 130°.
+judge_when: {metric: elbow, max: 130}
+
+lines: [torso, neck, upper_arm, forearm, thigh]
+readouts: [elbow]
+ghost: {anchor: shoulder, chain: [shoulder, elbow, wrist]}
+
+columns:
+  - {id: elbow, metric: elbow, at: bottom, label: Elbow, check: touch, footer: true, i18n: {pl: {label: Łokieć}}}
+  - {id: forearm, metric: forearm, at: bottom, label: Forearm, check: forearm_vertical, i18n: {pl: {label: Przedramię}}}
+  - {id: lockout, metric: elbow, at: top, label: Lockout, check: lockout, footer: true, i18n: {pl: {label: Wyprost}}}
+
+checks:
+  touch:
+    label: Bar comes down to the chest
+    short: Stopping short
+    metric: elbow           # elbow angle at the bottom
+    phase: bottom
+    max: 105
+    line: upper_arm
+    fault: "The bar stops short of your chest."
+    cue: "Lower the bar all the way to your chest before pressing."
+    i18n:
+      pl:
+        label: "Sztanga schodzi do klatki"
+        short: "Za krótki ruch"
+        fault: "Sztanga zatrzymuje się przed klatką piersiową."
+        cue: "Opuszczaj sztangę aż do klatki, dopiero potem wyciskaj."
+  forearm_vertical:
+    label: Forearms vertical at the bottom
+    short: Forearms tilted
+    metric: forearm         # forearm lean from vertical at the bottom
+    phase: bottom
+    max: 25
+    line: forearm
+    fault: "Your forearms tilt at the bottom, so the bar isn't stacked over your elbows."
+    cue: "Touch the bar where your forearms are vertical, usually the lower chest."
+    i18n:
+      pl:
+        label: "Przedramiona pionowo na dole"
+        short: "Przedramiona pochylone"
+        fault: "Przedramiona są pochylone na dole, więc sztanga nie jest nad łokciami."
+        cue: "Opuszczaj sztangę tam, gdzie przedramiona są pionowo, zwykle na dół klatki."
+  lockout:
+    label: Full lockout at the top
+    short: Not locking out
+    metric: elbow           # elbow angle at the top
+    phase: top
+    min: 155
+    line: forearm
+    fault: "You don't straighten your arms at the top."
+    cue: "Press until your elbows are straight before the next rep."
+    i18n:
+      pl:
+        label: "Pełny wyprost na górze"
+        short: "Brak pełnego wyprostu"
+        fault: "Nie prostujesz rąk do końca na górze."
+        cue: "Wyciskaj, aż łokcie będą proste, zanim zaczniesz kolejne powtórzenie."
+  bar_over_shoulder:
+    label: Bar over the shoulder at the top
+    short: Bar finishing out of line
+    metric: bar_over_shoulder  # wrist sideways from the shoulder / upper-arm length
+    phase: top
+    max: 0.5
+    unit: ""
+    line: upper_arm
+    fault: "At the top the bar isn't over your shoulders."
+    cue: "Press the bar back up to finish over your shoulders."
+    i18n:
+      pl:
+        label: "Sztanga nad barkami na górze"
+        short: "Sztanga poza linią barków"
+        fault: "Na górze sztanga nie jest nad barkami."
+        cue: "Wyciskaj sztangę lekko do tyłu, by skończyć nad barkami."
+
+drift:
+  # No depth measure (the chest is the bottom). Compare how long each press takes.
+  tempo: rising             # chest to lockout: slowing down is fatigue
+  tempo_change_pct: 35

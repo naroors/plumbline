@@ -1,0 +1,136 @@
+# Barbell back squat, filmed from the side.
+# NOT TUNED: these thresholds are first guesses from coaching norms, not yet checked against
+# labelled clips. Expect false flags until they are (see eval/).
+name: Back Squat
+view: side
+order: 2
+tuned: false
+film:                       # filming tips shown when this lift is picked
+  - Side-on, camera at 90°
+  - Whole body and the bar in frame
+  - Phone low, about knee height
+  - Nothing covering your feet
+  - Three or more reps
+i18n:
+  pl:
+    name: "Przysiad ze sztangą"
+    film:
+      - "Z boku, kamera pod kątem 90°"
+      - "Całe ciało i sztanga w kadrze"
+      - "Telefon nisko, na wysokości kolan"
+      - "Nic nie zasłania stóp"
+      - "Trzy lub więcej powtórzeń"
+
+# A rep: the knee angle goes down and back up by at least this much.
+rep: {signal: knee, mode: valley, min_range: 40}
+track_joints: [shoulder, hip, knee, ankle]
+gate: own                   # each measurement needs only its own joints
+
+# Bottom-position checks apply once the knees are bent past 130°.
+judge_when: {metric: knee, max: 130}
+
+lines: [torso, neck, thigh, shin, arm, foot]
+readouts: [hip, knee]
+ghost: {anchor: ankle, chain: [hip, knee, ankle]}
+
+columns:
+  - {id: depth, metric: hip_depth, at: bottom, unit: "%", label: Depth, check: depth,
+     note: "hips below (+) or above (−) knee height, as % of thigh length",
+     i18n: {pl: {label: Głębokość, note: "biodra poniżej (+) lub powyżej (−) kolan, w % długości uda"}}}
+  - {id: knee, metric: knee, at: bottom, label: Knee, footer: true, i18n: {pl: {label: Kolano}}}
+  - {id: torso, metric: torso, at: bottom, label: Torso, check: chest_up, footer: true, i18n: {pl: {label: Tułów}}}
+  - {id: lockout, metric: stand, at: top, label: Lockout, check: lockout, i18n: {pl: {label: Wyprost}}}
+
+checks:
+  depth:
+    label: Hips reach knee height
+    short: Not deep enough
+    metric: hip_depth       # hip below knee, as a fraction of thigh length (0 = parallel, + = below)
+    phase: bottom
+    min: -0.1               # loose: a little above parallel still passes
+    unit: ""
+    line: thigh
+    fault: "Your hips stop above knee height, so the squat is cut short."
+    cue: "Sit down until your hips are level with your knees, then drive up."
+    i18n:
+      pl:
+        label: "Biodra na wysokość kolan"
+        short: "Za płytko"
+        fault: "Biodra zatrzymują się nad wysokością kolan, więc przysiad jest za płytki."
+        cue: "Schodź, aż biodra będą na wysokości kolan, potem wypychaj się w górę."
+  chest_up:
+    label: Chest stays up
+    short: Leaning too far forward
+    metric: torso           # torso lean from vertical at the bottom
+    phase: bottom
+    max: 55
+    line: torso
+    fault: "Your chest drops and the squat turns into a good morning."
+    cue: "Keep your chest up and your upper back tight as you sit down."
+    i18n:
+      pl:
+        label: "Klatka piersiowa w górze"
+        short: "Za mocne pochylenie"
+        fault: "Klatka opada i przysiad zamienia się w skłon."
+        cue: "Trzymaj klatkę wysoko i napięte plecy, kiedy schodzisz w dół."
+  bar_over_midfoot:
+    label: Bar over mid-foot
+    short: Bar drifting off mid-foot
+    metric: load_abs        # wrist (holding the bar) away from mid-foot / leg length
+    phase: bottom
+    max: 0.25
+    unit: ""
+    line: arm
+    fault: "The bar drifts away from over the middle of your foot."
+    cue: "Keep the bar stacked over mid-foot from top to bottom."
+    i18n:
+      pl:
+        label: "Sztanga nad środkiem stopy"
+        short: "Sztanga zjeżdża ze środka stopy"
+        fault: "Sztanga odjeżdża znad środka stopy."
+        cue: "Trzymaj sztangę nad środkiem stopy przez cały ruch."
+  heels_down:
+    label: Heels stay down
+    short: Heels lifting
+    metric: heel_lift       # heel above toe, as a fraction of foot length
+    phase: bottom
+    at: max
+    max: 0.35
+    unit: ""
+    line: foot
+    fault: "Your heels come off the floor."
+    cue: "Keep your whole foot on the floor: push through your heels and mid-foot."
+    i18n:
+      pl:
+        label: "Pięty na ziemi"
+        short: "Pięty się odrywają"
+        fault: "Pięty odrywają się od podłogi."
+        cue: "Cała stopa na podłodze: wypychaj się piętami i środkiem stopy."
+  lockout:
+    label: Full lockout at the top
+    short: Not standing up fully
+    metric: stand           # the less straight of hip and knee at the top
+    phase: top
+    min: 160
+    line: torso
+    fault: "You don't stand all the way up between reps."
+    cue: "Finish each rep standing tall, hips and knees straight."
+    i18n:
+      pl:
+        label: "Pełny wyprost na górze"
+        short: "Brak pełnego wyprostu"
+        fault: "Nie prostujesz się do końca między powtórzeniami."
+        cue: "Kończ każde powtórzenie w pełnym wyproście bioder i kolan."
+
+drift:
+  depth:
+    metric: knee
+    at: bottom
+    better: lower
+    loss: 12                # knee bends this much less than your best rep -> flag
+    unit: "°"
+    label: Squat depth
+    note: knee angle at the bottom, lower is deeper
+    i18n: {pl: {label: Głębokość przysiadu, note: "kąt kolana na dole, niżej znaczy głębiej"}}
+  tempo: rising             # time to stand up: slowing down is fatigue
+  tempo_change_pct: 35

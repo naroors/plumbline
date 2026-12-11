@@ -2,10 +2,33 @@
 # Thresholds are starting guesses: tune them on labelled clips (eval/).
 name: Romanian Deadlift (RDL)
 view: side
+order: 1
+tuned: true                 # thresholds checked against labelled clips (eval/)
+i18n:
+  pl:
+    name: "Rumuński martwy ciąg (RDL)"
+
+# A rep: the hip angle goes down (the hinge) and back up by at least this much.
+rep: {signal: hip, mode: valley, min_range: 25}
+track_joints: [shoulder, hip, knee, ankle]
+gate: body                  # a frame counts only when all of track_joints are seen
 
 # Below this much forward torso lean we don't judge hinge-position checks
 # (the lifter is standing, so knee/shin/load rules don't apply yet).
-hinge_min_torso_deg: 30
+judge_when: {metric: torso, min: 30}
+
+# Overlay: lines drawn, angle tags, and the ghost of your best rep (anchored at the ankle).
+lines: [torso, neck, thigh, shin, arm, foot]
+readouts: [hip, knee]
+ghost: {anchor: ankle, chain: [hip, knee, ankle], match: torso}   # match phase by torso lean
+
+# Rep table columns (after rep, down, up). "check" colours the cell red when that check fails;
+# "footer" puts it in the video's footer line.
+columns:
+  - {id: hinge, metric: torso, at: bottom, label: Hinge, footer: true, i18n: {pl: {label: Zgięcie}}}
+  - {id: knee, metric: knee, at: bottom, label: Knee, check: knee_soft_not_squat, i18n: {pl: {label: Kolano}}}
+  - {id: shin, metric: shin, at: bottom, label: Shin, check: shin_vertical, i18n: {pl: {label: Piszczel}}}
+  - {id: lockout, metric: hip, at: top, label: Lockout, check: lockout, footer: true, i18n: {pl: {label: Wyprost}}}
 
 checks:
   knee_soft_not_squat:
@@ -17,6 +40,12 @@ checks:
     line: thigh             # which overlay line turns red when this fails
     fault: "Knees bend too much, so the RDL turns into a squat."
     cue: "Push your hips back instead of bending your knees. Keep a soft, fixed knee."
+    i18n:
+      pl:
+        label: "Miękkie kolana, nie przysiad"
+        short: "Za mocno zgięte kolana"
+        fault: "Kolana zginają się za mocno, więc RDL zamienia się w przysiad."
+        cue: "Wypychaj biodra do tyłu zamiast zginać kolana. Trzymaj kolana lekko ugięte i nieruchome."
   shin_vertical:
     label: Shins stay vertical
     short: Shins tipping forward
@@ -26,6 +55,12 @@ checks:
     line: shin
     fault: "Shins tip forward as the knees travel over the toes."
     cue: "Keep your shins almost vertical: the movement comes from the hips."
+    i18n:
+      pl:
+        label: "Piszczele w pionie"
+        short: "Piszczele pochylone do przodu"
+        fault: "Piszczele pochylają się do przodu, bo kolana wychodzą nad palce."
+        cue: "Trzymaj piszczele prawie pionowo: ruch wychodzi z bioder."
   load_close:
     label: Weight stays close
     short: Weight drifting forward
@@ -35,26 +70,54 @@ checks:
     line: arm
     fault: "The weight drifts away from your legs."
     cue: "Slide the weight down your thighs and keep it over mid-foot."
+    i18n:
+      pl:
+        label: "Ciężar blisko nóg"
+        short: "Ciężar odjeżdża do przodu"
+        fault: "Ciężar oddala się od nóg."
+        cue: "Prowadź ciężar wzdłuż ud i trzymaj go nad środkiem stopy."
   head_neutral:
     label: Neck in line with back
     short: Head out of line
     metric: head            # neck bend relative to torso
     phase: bottom
+    at: max                 # the most it bends at any point in the rep
     max: 35
     line: neck
     fault: "Your head cranes up or drops away from the line of your back."
     cue: "Keep your neck long: look at the floor a couple of metres ahead."
+    i18n:
+      pl:
+        label: "Szyja w linii pleców"
+        short: "Głowa poza linią pleców"
+        fault: "Zadzierasz głowę albo opuszczasz ją poza linię pleców."
+        cue: "Wydłuż szyję: patrz w podłogę parę metrów przed sobą."
   lockout:
     label: Full lockout at the top
     short: Not locking out
-    metric: top_hip         # hip angle at the top of the rep
+    metric: hip             # hip angle at the top of the rep
     phase: top
     min: 160
     line: torso
     fault: "You don't stand all the way up between reps."
     cue: "Finish each rep by squeezing your glutes and standing tall."
+    i18n:
+      pl:
+        label: "Pełny wyprost na górze"
+        short: "Brak pełnego wyprostu"
+        fault: "Nie prostujesz się do końca między powtórzeniami."
+        cue: "Kończ każde powtórzenie, napinając pośladki i stając prosto."
 
 drift:
-  # Compare later reps against the best of the first three.
-  depth_loss_deg: 10        # torso hinge shrinks by this much -> flag
-  tempo_change_pct: 35      # lowering time changes by this much -> flag
+  # Compare later reps against the best (deepest) of the first three.
+  depth:
+    metric: torso
+    at: bottom
+    better: higher
+    loss: 10                # torso hinge shrinks by this much -> flag
+    unit: "°"
+    label: Hinge depth
+    note: torso lean at the bottom, higher is deeper
+    i18n: {pl: {label: Głębokość zgięcia, note: "pochylenie tułowia na dole, wyżej znaczy głębiej"}}
+  tempo: lowering           # which half of the rep is timed
+  tempo_change_pct: 35      # that time changes by this much -> flag

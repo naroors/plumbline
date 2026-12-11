@@ -1,0 +1,130 @@
+# Sumo barbell deadlift from the floor (wide stance, hands inside the knees), filmed from the side.
+# NOT TUNED: these thresholds are first guesses from coaching norms, not yet checked against
+# labelled clips. Expect false flags until they are (see eval/).
+# A side view is a weak angle for sumo: with the knees pushed out, thighs and shins point partly at
+# the camera and look shorter. So knee angle and shin lean at the start are not checked, and the
+# bar and shoulder limits (measured against leg length) are looser than for the conventional pull.
+name: Sumo Deadlift
+view: side
+order: 4
+tuned: false
+film:                       # filming tips shown when this lift is picked
+  - Side-on, camera at 90°
+  - Whole body and the bar in frame
+  - Phone low, about knee height
+  - Your hips and shoulders must show above the plate
+  - Three or more reps
+i18n:
+  pl:
+    name: "Martwy ciąg sumo"
+    film:
+      - "Z boku, kamera pod kątem 90°"
+      - "Całe ciało i sztanga w kadrze"
+      - "Telefon nisko, na wysokości kolan"
+      - "Biodra i barki muszą być widoczne nad talerzem"
+      - "Trzy lub więcej powtórzeń"
+
+# Like the conventional pull: a rep starts on the floor and is counted by its lockout.
+# The hips start lower and the torso more upright, so the hip moves through a smaller range.
+rep: {signal: hip, mode: peak, min_range: 35}
+track_joints: [shoulder, hip, knee]
+gate: own
+
+# Sumo starts upright: start-position checks apply once the torso leans 15° or more.
+judge_when: {metric: torso, min: 15}
+
+lines: [torso, neck, thigh, shin, arm, foot]
+readouts: [hip, knee]
+ghost: {anchor: hip, chain: [shoulder, hip, knee]}
+
+columns:
+  - {id: torso, metric: torso, at: bottom, label: Torso, check: chest_up, footer: true, i18n: {pl: {label: Tułów}}}
+  - {id: bar, metric: load_abs, at: bottom, unit: "%", label: Bar, check: bar_close,
+     note: "how far the bar starts from over mid-foot, as % of (side-on) leg length",
+     i18n: {pl: {label: Sztanga, note: "odległość sztangi od środka stopy na starcie, w % długości nogi (widocznej z boku)"}}}
+  - {id: hip, metric: hip, at: bottom, label: Hip, i18n: {pl: {label: Biodro}}}
+  - {id: lockout, metric: stand, at: top, label: Lockout, check: lockout, footer: true, i18n: {pl: {label: Wyprost}}}
+
+checks:
+  chest_up:
+    label: Chest up at the start
+    short: Hips too high for sumo
+    metric: torso           # torso lean from vertical at the start
+    phase: bottom
+    max: 55
+    line: torso
+    fault: "Your torso starts tipped far forward, so the hips are too high and the pull loses the sumo position."
+    cue: "Sit your hips down between your knees and lift your chest before the bar leaves the floor."
+    i18n:
+      pl:
+        label: "Klatka w górze na starcie"
+        short: "Biodra za wysoko jak na sumo"
+        fault: "Tułów startuje mocno pochylony, więc biodra są za wysoko i tracisz pozycję sumo."
+        cue: "Opuść biodra między kolana i unieś klatkę, zanim sztanga oderwie się od podłogi."
+  bar_close:
+    label: Bar over mid-foot at the start
+    short: Bar away from you
+    metric: load_abs
+    phase: bottom
+    max: 0.3                # looser than conventional: the leg looks shorter side-on
+    unit: ""
+    line: arm
+    fault: "The bar starts away from over the middle of your foot."
+    cue: "Step in until the bar is over mid-foot, touching or almost touching your shins."
+    i18n:
+      pl:
+        label: "Sztanga nad środkiem stopy na starcie"
+        short: "Sztanga daleko od ciebie"
+        fault: "Sztanga startuje z dala od środka stopy."
+        cue: "Podejdź tak, by sztanga była nad środkiem stopy, przy piszczelach."
+  shoulders_over_bar:
+    label: Shoulders over the bar
+    short: Shoulders behind the bar
+    metric: shoulder_ahead
+    phase: bottom
+    min: -0.12              # sumo shoulders sit closer over the bar; looser than conventional
+    unit: ""
+    line: arm
+    fault: "Your shoulders start well behind the bar, so you lean back before the bar moves."
+    cue: "Start with your shoulders right over the bar, arms hanging straight down."
+    i18n:
+      pl:
+        label: "Barki nad sztangą"
+        short: "Barki za sztangą"
+        fault: "Barki startują wyraźnie za sztangą, więc odchylasz się, zanim sztanga ruszy."
+        cue: "Zaczynaj z barkami nad sztangą, ręce zwisają pionowo."
+  head_neutral:
+    label: Neck in line with back
+    short: Head out of line
+    metric: head
+    phase: bottom
+    at: max
+    max: 40
+    line: neck
+    fault: "Your head cranes up or drops away from the line of your back."
+    cue: "Keep your neck long: look at the floor a couple of metres ahead."
+    i18n:
+      pl:
+        label: "Szyja w linii pleców"
+        short: "Głowa poza linią pleców"
+        fault: "Zadzierasz głowę albo opuszczasz ją poza linię pleców."
+        cue: "Wydłuż szyję: patrz w podłogę parę metrów przed sobą."
+  lockout:
+    label: Full lockout at the top
+    short: Not locking out
+    metric: stand           # straight legs show straight side-on, so this stays reliable
+    phase: top
+    min: 160
+    line: torso
+    fault: "You don't finish standing tall at the top."
+    cue: "Finish each pull with hips and knees straight and glutes squeezed."
+    i18n:
+      pl:
+        label: "Pełny wyprost na górze"
+        short: "Brak pełnego wyprostu"
+        fault: "Nie kończysz ruchu w pełnym wyproście."
+        cue: "Kończ każdy ciąg z prostymi biodrami i kolanami, napinając pośladki."
+
+drift:
+  tempo: rising             # floor to lockout: slowing down is fatigue
+  tempo_change_pct: 35

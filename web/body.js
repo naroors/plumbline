@@ -4,6 +4,7 @@
   const canvas = document.getElementById("bg");
   const ctx = canvas.getContext("2d");
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const readouts = document.getElementById("readouts");
   const tags = { hip: document.getElementById("ro-hip"), knee: document.getElementById("ro-knee"), torso: document.getElementById("ro-torso") };
 
   // Side-view poses, ankle at origin, y up, ~1 unit tall. Facing right.
@@ -19,7 +20,7 @@
     ["head", null, 0.05, 0.12, 0], ["wrist", null, 0.026, 0.035, 2],
   ];
 
-  let W = 0, H = 0, DPR = 1, N = 0, S = 1, ox = 0, oy = 0, mobile = false;
+  let W = 0, H = 0, DPR = 1, N = 0, S = 1, ox = 0, oy = 0, mobile = false, hidden = false;
   let px, py, vx, vy, part, tt, off, grp;           // particle buffers
   const buckets = [];                                 // particle indices by colour
   const mouse = { x: -1e4, y: -1e4, vx: 0, vy: 0, last: 0 };
@@ -33,9 +34,23 @@
     canvas.width = W * DPR; canvas.height = H * DPR;
     mobile = W <= 760;
     S = mobile ? Math.min(H * 0.36, W * 0.7) : Math.min(H * 0.62, W * 0.42);
-    if (mobile) { ox = W * 0.46; oy = H * 0.4; }
-    else {
-      const left = 344, right = W - (W <= 1100 ? 344 : 470);
+    hidden = false;
+    if (mobile) {
+      ox = W * 0.46; oy = H * 0.4;
+      // Fill the space between the header and the analyze panel, which sits at the bottom.
+      const about = document.getElementById("about");
+      const top = 96, bottom = (about ? about.getBoundingClientRect().top : H) - 32;
+      const room = bottom - top;
+      if (room > 160) {
+        S = Math.min(room / 1.05, W * 0.7);
+        oy = top + (room + S * 1.02) / 2;   // figure is ~1.02 S tall, ankle at oy
+      }
+    } else {
+      const left = 344, right = W - (W <= 1100 ? 344 : 470), gap = right - left;
+      // The figure is ~0.55 S wide mid-hinge; keep it inside the gap between the two columns,
+      // and leave it out when the gap is too narrow to hold it.
+      S = Math.min(S, (gap - 40) / 0.55);
+      hidden = gap < 260;
       ox = (left + right) / 2 - 0.04 * S; oy = H * 0.5 + S * 0.42;
     }
   }
@@ -83,6 +98,8 @@
   addEventListener("pointermove", (e) => addPointer(e.clientX, e.clientY), { passive: true });
   addEventListener("touchmove", (e) => { const t = e.touches[0]; if (t) addPointer(t.clientX, t.clientY); }, { passive: true });
   addEventListener("resize", () => { layout(); });
+  const aboutEl = document.getElementById("about");
+  if (aboutEl && window.ResizeObserver) new ResizeObserver(() => { if (mobile) layout(); }).observe(aboutEl);
 
   const COLORS = ["rgba(120,120,124,0.55)", "rgba(185,185,188,0.6)", "rgba(240,240,240,0.75)", "rgba(233,213,138,0.95)", ""];
   let t0 = performance.now();
@@ -90,6 +107,8 @@
   function frame(now) {
     requestAnimationFrame(frame);
     if (paused) return;
+    readouts.style.display = hidden ? "none" : "";
+    if (hidden) { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H); return; }
     const t = (now - t0) / 1000;
     // one rep every 5 s: stand, lower, pause at the bottom, rise
     const c = reduce ? 1 : 0.5 - 0.5 * Math.cos((t / 5) * Math.PI * 2);
@@ -156,9 +175,11 @@
     // live readouts
     const hip = angle(Q.shoulder, Q.hip, Q.knee), knee = angle(Q.hip, Q.knee, Q.ankle);
     const torso = Math.atan2(Q.shoulder[0] - Q.hip[0], Q.shoulder[1] - Q.hip[1]) * 180 / Math.PI;
-    place(tags.hip, SQ.hip, -1, `Hip ${Math.round(hip)}°`);
-    place(tags.knee, SQ.knee, 1, `Knee ${Math.round(knee)}°`);
-    place(tags.torso, [SQ.head[0] + 0.06 * S, SQ.head[1] - 0.06 * S], 1, mobile ? `Torso ${Math.round(Math.abs(torso))}°` : `Torso ${Math.round(Math.abs(torso))}° from plumb`);
+    const T = window.I18N ? window.I18N.t : (k) => k;
+    place(tags.hip, SQ.hip, -1, `${T("tag.hip")} ${Math.round(hip)}°`);
+    place(tags.knee, SQ.knee, 1, `${T("tag.knee")} ${Math.round(knee)}°`);
+    const tor = `${T("tag.torso")} ${Math.round(Math.abs(torso))}°`;
+    place(tags.torso, [SQ.head[0] + 0.06 * S, SQ.head[1] - 0.06 * S], 1, mobile ? tor : `${tor} ${T("tag.from_plumb")}`);
   }
 
   function place(el, at, side, text) {
@@ -168,7 +189,9 @@
     const limit = mobile || !about ? W - 8 : about.getBoundingClientRect().left - 12;
     let x = side > 0 ? at[0] + 22 : at[0] - 22 - w;
     if (x + w > limit) { x = at[0] - 22 - w; side = -1; }          // flip away from the right column
-    x = Math.max(8, Math.min(W - w - 8, x));
+    const floor = mobile ? 8 : 352;                                 // stay right of the recent-sets column
+    if (x < floor && side < 0) { x = at[0] + 22; side = 1; }        // flip back to the right if the left is taken
+    x = Math.max(floor, Math.min(W - w - 8, x));
     el.style.transform = `translate(${Math.round(x)}px, ${Math.round(at[1] - 10)}px)`;
     el.classList.toggle("left", side < 0);
   }

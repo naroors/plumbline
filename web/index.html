@@ -21,119 +21,174 @@
 
   <div class="ui">
     <!-- Brand -->
-    <a class="brand" href="/" aria-label="Plumbline home">
+    <a class="brand" href="/" aria-label="Plumbline home" data-i18n-aria="aria.home">
       <svg class="mark" viewBox="0 0 40 40" aria-hidden="true">
         <circle cx="20" cy="20" r="18.5"/>
         <line x1="20" y1="6" x2="20" y2="22"/>
         <path d="M20 22 L25 28 L20 34 L15 28 Z"/>
       </svg>
-      <span><b>Plumbline</b><small>Form, measured</small></span>
+      <span><b>Plumbline</b><small data-i18n="brand.tagline">Form, measured</small></span>
     </a>
 
-    <!-- Counter: how many sets analyzed -->
-    <div class="counter" title="Sets analyzed on this computer"><span id="count">00</span></div>
+    <!-- Settings, and how many sets were analyzed here -->
+    <div class="top-right">
+      <button class="link settings-open" id="open-settings" type="button" aria-haspopup="dialog" data-i18n="settings.open">Settings</button>
+      <div class="counter" title="Sets analyzed on this computer" data-i18n-title="counter.title"><b id="count">0</b> <span id="count-unit">sets</span></div>
+    </div>
 
+    <div class="side">
     <!-- Filter chips: by which check a set failed -->
-    <div class="tags" role="toolbar" aria-label="Filter recent sets">
-      <button class="chip on" data-filter="all">All</button>
-      <button class="chip" data-filter="bad">Needs a fix</button>
-      <button class="chip" data-filter="good">Solid</button>
-      <button class="chip" data-filter="knee_soft_not_squat">Knees</button>
-      <button class="chip" data-filter="shin_vertical">Shins</button>
-      <button class="chip" data-filter="load_close">Bar path</button>
-      <button class="chip" data-filter="head_neutral">Neck</button>
-      <button class="chip" data-filter="lockout">Lockout</button>
-      <button class="chip" disabled title="Coming soon">Squat</button>
-      <button class="chip" disabled title="Coming soon">Bench</button>
+    <div class="tags" id="chips" role="toolbar" aria-label="Filter recent sets" data-i18n-aria="chips.aria">
+      <button class="chip on" data-filter="all" data-i18n="chip.all">All</button>
+      <button class="chip" data-filter="bad" data-i18n="chip.bad">Needs a fix</button>
+      <button class="chip" data-filter="good" data-i18n="chip.good">Solid</button>
     </div>
 
     <!-- Recent sets -->
-    <div class="list" id="list" aria-label="Recent sets"></div>
+    <div class="list" id="list" aria-label="Recent sets" data-i18n-aria="list.aria"></div>
+    </div>
 
     <!-- Right column -->
     <div class="about" id="about">
       <section id="block-analyze">
-        <h2>[analyze]</h2>
+        <p class="lead"><span data-i18n="lead">Film one set from the side. Plumbline measures every rep and tells you the one thing to fix on your next set.</span>
+          <a class="link only-phone" href="#block-film" data-i18n="lead.film">How to film</a></p>
+        <h2 data-i18n="analyze.h">[analyze]</h2>
 
         <form id="upload-form" novalidate>
           <label id="dropzone" class="drop" tabindex="0">
             <input id="file" type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm" hidden>
             <span class="drop-empty">
-              <span class="drop-title">Drop a set here <span class="arrow">↓</span></span>
-              <span class="drop-sub">or click · mp4 mov webm · 300 mb max</span>
+              <span class="drop-title"><span data-i18n="drop.title">Drop a set here</span> <span class="arrow">↓</span></span>
+              <span class="drop-sub" data-i18n="drop.sub">or click · mp4 mov webm · 300 mb max</span>
             </span>
             <span class="drop-file" hidden>
               <video id="preview" muted playsinline></video>
-              <span class="drop-meta"><b id="file-name"></b><span id="file-size"></span><button type="button" id="file-clear" class="link">Change</button></span>
+              <span class="drop-meta"><b id="file-name"></b><span id="file-size"></span><button type="button" id="file-clear" class="link" data-i18n="drop.change">Change</button></span>
             </span>
           </label>
 
           <div class="row">
-            <label for="lift" class="k">Lift</label>
+            <label for="lift" class="k" data-i18n="row.lift">Lift</label>
             <select id="lift"></select>
           </div>
 
           <div class="row">
-            <span class="k">Area</span>
-            <div class="seg" role="radiogroup" aria-label="Part of the video">
-              <label><input type="radio" name="crop" value="full" checked><span>Whole</span></label>
-              <label><input type="radio" name="crop" value="left"><span>Left ½</span></label>
-              <label><input type="radio" name="crop" value="right"><span>Right ½</span></label>
+            <span class="k" data-i18n="row.area">Area</span>
+            <div class="seg" role="radiogroup" aria-label="Part of the video" data-i18n-aria="area.aria">
+              <label><input type="radio" name="crop" value="full" checked><span data-i18n="area.full">Whole</span></label>
+              <label><input type="radio" name="crop" value="left"><span data-i18n="area.left">Left ½</span></label>
+              <label><input type="radio" name="crop" value="right"><span data-i18n="area.right">Right ½</span></label>
             </div>
+            <p class="row-help" data-i18n="area.help">Someone else in the video? Pick the half you're in.</p>
           </div>
 
           <label class="row toggle">
-            <span class="k">Words</span>
+            <span class="k" data-i18n="row.words">Words</span>
             <input type="checkbox" id="use-llm" checked>
             <span class="box" aria-hidden="true"></span>
-            <span class="v" id="llm-note">AI rewords the findings. Rules decide.</span>
+            <span class="v"><span id="llm-note" data-i18n="words.default">AI rewords the findings. Rules decide.</span>
+              <button type="button" class="link inline" id="llm-settings">Model</button></span>
           </label>
 
           <p id="form-error" class="error" hidden></p>
-          <button id="submit" class="btn" type="submit" disabled><span>Analyze my form</span><span aria-hidden="true">-&gt;</span></button>
+          <button id="submit" class="btn" type="submit" disabled aria-describedby="submit-hint"><span id="submit-label">Analyze my form</span><span aria-hidden="true">-&gt;</span></button>
+          <p id="submit-hint" class="hint" data-i18n="submit.hint">Choose a video first.</p>
         </form>
 
         <!-- Progress, shown in place of the form -->
         <div id="progress" hidden>
           <p class="prog-file"><span id="progress-file"></span> <span class="dim" id="elapsed">0s</span></p>
           <ol class="steps" id="steps">
-            <li data-step="1"><span class="n">1/4</span>Tracking your body</li>
-            <li data-step="2"><span class="n">2/4</span>Measuring angles and reps</li>
-            <li data-step="3"><span class="n">3/4</span>Checking your form</li>
-            <li data-step="4"><span class="n">4/4</span>Drawing your video</li>
+            <li data-step="1"><span class="n">1/4</span><span data-i18n="step.1">Tracking your body</span></li>
+            <li data-step="2"><span class="n">2/4</span><span data-i18n="step.2">Measuring angles and reps</span></li>
+            <li data-step="3"><span class="n">3/4</span><span data-i18n="step.3">Checking your form</span></li>
+            <li data-step="4"><span class="n">4/4</span><span data-i18n="step.4">Drawing your video</span></li>
           </ol>
           <p id="progress-title" class="dim">Analyzing your set</p>
           <p id="progress-error" class="error" hidden></p>
-          <button id="progress-back" class="link" hidden>Try another video</button>
+          <button id="progress-back" class="link" hidden data-i18n="prog.back">Try another video</button>
         </div>
       </section>
 
-      <section>
-        <h2>[how to film]</h2>
+      <section id="block-film">
+        <h2 data-i18n="film.h">[how to film]</h2>
+        <svg class="film-fig" viewBox="0 0 300 118" role="img" aria-label="Phone at hip height, side-on to the lifter, whole body in frame" data-i18n-aria="film.fig_aria">
+          <line class="floor" x1="6" y1="104" x2="294" y2="104"/>
+          <!-- phone on a low stand, at hip height -->
+          <line class="stand" x1="30" y1="104" x2="30" y2="66"/><line class="stand" x1="22" y1="104" x2="38" y2="104"/>
+          <rect class="phone" x="25" y="50" width="10" height="17" rx="2"/>
+          <!-- what the camera sees: the whole body, head to feet -->
+          <path class="view" d="M35 58 L196 8 M35 58 L196 104"/>
+          <!-- lifter in an RDL, side-on: hips back, torso tipped forward, soft knees -->
+          <circle class="joint" cx="238" cy="44" r="5"/>
+          <path class="body" d="M232 49 L200 58 L205 80 L203 103 L215 103 M228 51 L229 77"/>
+          <line class="bar" x1="222" y1="78" x2="236" y2="78"/>
+          <!-- labels -->
+          <line class="dim-line" x1="40" y1="112" x2="196" y2="112"/>
+          <text class="lbl" x="118" y="110" text-anchor="middle" data-i18n="film.fig_dist">2–4 m</text>
+          <text class="lbl" x="6" y="40" data-i18n="film.fig_hip">hip height</text>
+        </svg>
         <ul class="bul">
-          <li>Side-on, camera at 90°</li>
-          <li>Whole body in frame</li>
-          <li>Phone low, about hip height</li>
-          <li>Nothing covering your legs</li>
-          <li>Three or more reps</li>
+          <li data-i18n="film.1">Side-on, camera at 90°</li>
+          <li data-i18n="film.2">Whole body in frame</li>
+          <li data-i18n="film.3">Phone low, about hip height</li>
+          <li data-i18n="film.4">Nothing covering your legs</li>
+          <li data-i18n="film.5">Three or more reps</li>
         </ul>
       </section>
 
       <section>
-        <h2>[how it works]</h2>
-        <p>Your joints are tracked frame by frame on this computer. Rules measure every rep and decide what is wrong; the AI only puts it into words. Your video never leaves the machine.</p>
+        <h2 data-i18n="how.h">[how it works]</h2>
+        <p data-i18n="how.p">Your joints are tracked frame by frame on this computer. Rules measure every rep and decide what is wrong; the AI only puts it into words. Your video never leaves the machine.</p>
       </section>
     </div>
   </div>
 
-  <!-- ============ RESULTS SHEET ============ -->
-  <section id="sheet" class="sheet" hidden aria-label="Results">
+  <!-- ============ SETTINGS ============ -->
+  <section id="settings" class="sheet settings" hidden role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <div class="sheet-inner">
       <div class="sheet-top">
-        <button id="again" class="link">&lt;- Back</button>
+        <button id="close-settings" class="link" type="button" data-i18n="back">&lt;- Back</button>
+      </div>
+      <h1 id="settings-title" data-i18n="set.title">Settings</h1>
+
+      <form id="settings-form" novalidate autocomplete="off">
+        <h2 data-i18n="set.lang_h">[language]</h2>
+        <div class="seg lang-seg" id="lang-seg" role="radiogroup" aria-label="Language" data-i18n-aria="aria.lang"></div>
+
+        <h2 data-i18n="set.key_h">[openrouter api key]</h2>
+        <p class="set-help" data-i18n="set.key_help">Used only to word the feedback. Get one at openrouter.ai/keys. It is saved on this computer
+          in settings.json and is never shown again in full.</p>
+        <p class="set-status" id="key-status">No key set</p>
+        <div class="set-line">
+          <input id="key-input" type="password" autocomplete="off" spellcheck="false" placeholder="sk-or-…" aria-label="New OpenRouter API key" data-i18n-aria="set.key_aria">
+          <button type="button" class="link" id="key-clear" hidden data-i18n="set.key_remove">Remove key</button>
+        </div>
+
+        <h2 data-i18n="set.models_h">[models]</h2>
+        <p class="set-help" data-i18n="set.models_help">Any OpenRouter model ID, like openai/gpt-4o-mini or anthropic/claude-sonnet-4.5. The selected one words your feedback.</p>
+        <div id="model-list" class="model-list" role="radiogroup" aria-label="Model" data-i18n-aria="set.model_aria"></div>
+        <div class="set-line">
+          <input id="model-input" type="text" autocomplete="off" spellcheck="false" placeholder="provider/model-name" aria-label="Model ID to add" data-i18n-ph="set.model_ph" data-i18n-aria="set.model_add_aria">
+          <button type="button" class="link" id="model-add" data-i18n="set.add">Add</button>
+        </div>
+
+        <p id="settings-error" class="error" hidden></p>
+        <p id="settings-ok" class="set-ok" hidden>Saved. Applies to your next set.</p>
+        <button class="btn" type="submit" id="settings-save"><span data-i18n="set.save">Save settings</span><span aria-hidden="true">-&gt;</span></button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ============ RESULTS SHEET ============ -->
+  <section id="sheet" class="sheet" hidden aria-label="Results" data-i18n-aria="aria.results">
+    <div class="sheet-inner">
+      <div class="sheet-top">
+        <button id="again" class="link" data-i18n="back">&lt;- Back</button>
         <div class="actions">
-          <a id="dl-video" class="link" download="plumbline-annotated.mp4">Video ↓</a>
-          <a id="dl-report" class="link">Report ↓</a>
+          <a id="dl-video" class="link" download="plumbline-annotated.mp4" data-i18n="res.video_dl">Video ↓</a>
+          <a id="dl-report" class="link" data-i18n="res.report_dl">Report ↓</a>
         </div>
       </div>
 
@@ -144,7 +199,7 @@
         <div class="res-video">
           <video id="result-video" controls playsinline loop></video>
           <div class="speed">
-            <span class="k">Speed</span>
+            <span class="k" data-i18n="res.speed">Speed</span>
             <div class="seg">
               <button data-rate="0.25">¼×</button><button data-rate="0.5" class="on">½×</button><button data-rate="1">1×</button>
             </div>
@@ -152,18 +207,29 @@
         </div>
 
         <div class="res-info">
+          <p id="style-note" class="untuned" hidden></p>
+          <p id="untuned" class="untuned" hidden data-i18n="res.untuned">New lift: its limits are first guesses, not yet checked against real clips. Treat the verdict as a rough guide.</p>
           <div id="fix-card" class="fix">
             <h2 class="fix-label">[next set]</h2>
             <p id="fix-cue"></p>
           </div>
 
+          <figure id="worst" class="worst" hidden>
+            <h2 data-i18n="worst.h">[worst rep]</h2>
+            <button type="button" id="worst-btn" class="worst-btn" data-i18n-title="worst.play" title="Show in the video">
+              <img id="worst-img" alt="">
+            </button>
+            <figcaption id="worst-cap"></figcaption>
+          </figure>
+
           <div>
-            <h2>[coach notes] <span class="badge" id="fb-source"></span></h2>
+            <h2><span data-i18n="res.notes_h">[coach notes]</span> <span class="badge" id="fb-source"></span></h2>
             <p id="feedback" class="feedback"></p>
+            <p id="fb-lang" class="dim fb-lang" data-i18n="res.older_lang" hidden></p>
           </div>
 
           <div>
-            <h2>[checks]</h2>
+            <h2 data-i18n="res.checks_h">[checks]</h2>
             <ul id="checks" class="checks"></ul>
           </div>
         </div>
@@ -174,12 +240,44 @@
         <div class="table-wrap"><table id="reps"></table></div>
       </div>
 
+      <div id="drift" class="res-drift" hidden>
+        <h2><span data-i18n="drift.h">[drift vs your best rep]</span> <span class="dim" id="drift-note"></span></h2>
+        <div class="drift-charts">
+          <figure id="drift-depth-fig"><figcaption><span id="drift-depth-l">Hinge depth</span> <span class="dim" id="drift-depth-u"></span></figcaption><div id="drift-depth" class="chart"></div></figure>
+          <figure><figcaption><span id="drift-tempo-l">Lowering time</span> <span class="dim" id="drift-tempo-u"></span></figcaption><div id="drift-tempo" class="chart"></div></figure>
+        </div>
+        <div id="drift-tip" class="chart-tip" hidden></div>
+      </div>
+
+      <div id="coach" class="res-coach">
+        <h2><span data-i18n="coach.h">[ask the coach]</span> <span class="dim" data-i18n="coach.note">· works from this set's measurements, not the video itself</span></h2>
+        <div id="coach-log" class="coach-log" aria-live="polite"></div>
+        <div id="coach-starters" class="coach-starters">
+          <button type="button" class="chip" data-q="coach.q_weak" data-i18n="coach.q_weak">What are my weak points?</button>
+          <button type="button" class="chip" data-q="coach.q_why" data-i18n="coach.q_why">Why is this happening?</button>
+          <button type="button" class="chip" data-q="coach.q_mobility" data-i18n="coach.q_mobility">Could mobility be the cause?</button>
+          <button type="button" class="chip" data-q="coach.q_plan" data-i18n="coach.q_plan">Make me a plan to fix it</button>
+        </div>
+        <form id="coach-form" class="coach-form">
+          <textarea id="coach-input" rows="2" maxlength="2000" data-i18n-placeholder="coach.placeholder"
+            placeholder="Ask about this set, your goals, or a plan…" aria-label="Message to the coach" data-i18n-aria="coach.aria"></textarea>
+          <button type="submit" id="coach-send" class="coach-send" data-i18n="coach.send">Send</button>
+        </form>
+        <p id="coach-off" class="dim coach-off" hidden><span data-i18n="coach.off">The coach chat needs an OpenRouter API key.</span>
+          <button type="button" class="link" id="coach-key" data-i18n="coach.add_key">Add a key in Settings</button></p>
+        <p id="coach-err" class="error" hidden></p>
+        <div class="coach-foot"><span class="dim" id="coach-model"></span>
+          <button type="button" class="link" id="coach-clear" hidden data-i18n="coach.clear">Clear chat</button></div>
+      </div>
+
       <ul id="notes" class="notes"></ul>
-      <p class="fine">Measurements from a single phone camera are estimates, not medical advice. Stop if something hurts.</p>
+      <p class="fine" data-i18n="res.fine">Measurements from a single phone camera are estimates, not medical advice. Stop if something hurts.</p>
     </div>
   </section>
 
+  <script src="i18n.js"></script>
   <script src="body.js"></script>
+  <script src="md.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

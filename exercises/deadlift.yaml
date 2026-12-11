@@ -1,0 +1,139 @@
+# Conventional barbell deadlift from the floor (feet about hip width, hands outside the knees), filmed from the side.
+# The id stays "deadlift" so sets saved before sumo was added still open as conventional.
+# NOT TUNED: these thresholds are first guesses from coaching norms, not yet checked against
+# labelled clips. Expect false flags until they are (see eval/).
+name: Conventional Deadlift
+view: side
+order: 3
+tuned: false
+film:                       # filming tips shown when this lift is picked
+  - Side-on, camera at 90°
+  - Whole body and the bar in frame
+  - Phone low, about knee height
+  - A plate may hide your shins; hips, knees and shoulders must show
+  - Three or more reps
+i18n:
+  pl:
+    name: "Martwy ciąg klasyczny"
+    film:
+      - "Z boku, kamera pod kątem 90°"
+      - "Całe ciało i sztanga w kadrze"
+      - "Telefon nisko, na wysokości kolan"
+      - "Talerz może zasłonić piszczele; biodra, kolana i barki muszą być widoczne"
+      - "Trzy lub więcej powtórzeń"
+
+# A rep starts on the floor: the hip angle goes UP to lockout and back down. Reps are counted
+# by their lockouts ("peak"), so the first pull from the floor is not missed.
+rep: {signal: hip, mode: peak, min_range: 40}
+track_joints: [shoulder, hip, knee]
+gate: own                   # plates often hide the shins: each measurement needs only its own joints
+
+# A soft hint, never a fault: a start this upright is more typical of a sumo pull.
+style_note:
+  metric: torso
+  at: bottom
+  below: 30                 # median torso lean at the start, degrees from vertical
+  suggest: sumo
+  text: "Your torso started unusually upright for a conventional pull ({value}° from vertical). If you pulled sumo, pick Sumo Deadlift and analyze again."
+  i18n: {pl: {text: "Tułów na starcie był wyjątkowo pionowy jak na klasyczny martwy ciąg ({value}° od pionu). Jeśli ciągnąłeś sumo, wybierz Martwy ciąg sumo i przeanalizuj ponownie."}}
+
+# Start-position checks apply while the torso is tipped forward at least 25°.
+judge_when: {metric: torso, min: 25}
+
+lines: [torso, neck, thigh, shin, arm, foot]
+readouts: [hip, knee]
+ghost: {anchor: hip, chain: [shoulder, hip, knee]}
+
+columns:
+  - {id: knee, metric: knee, at: bottom, label: Knee, check: hip_height, footer: true, i18n: {pl: {label: Kolano}}}
+  - {id: bar, metric: load_abs, at: bottom, unit: "%", label: Bar, check: bar_close,
+     note: "how far the bar starts from over mid-foot, as % of leg length",
+     i18n: {pl: {label: Sztanga, note: "odległość sztangi od środka stopy na starcie, w % długości nogi"}}}
+  - {id: torso, metric: torso, at: bottom, label: Torso, i18n: {pl: {label: Tułów}}}
+  - {id: lockout, metric: stand, at: top, label: Lockout, check: lockout, footer: true, i18n: {pl: {label: Wyprost}}}
+
+checks:
+  bar_close:
+    label: Bar over mid-foot at the start
+    short: Bar too far from your shins
+    metric: load_abs        # wrist (holding the bar) away from mid-foot / leg length
+    phase: bottom
+    max: 0.18
+    unit: ""
+    line: arm
+    fault: "The bar starts away from over the middle of your foot."
+    cue: "Set the bar over mid-foot, about an inch from your shins, before you pull."
+    i18n:
+      pl:
+        label: "Sztanga nad środkiem stopy na starcie"
+        short: "Sztanga za daleko od piszczeli"
+        fault: "Sztanga startuje z dala od środka stopy."
+        cue: "Ustaw sztangę nad środkiem stopy, blisko piszczeli, zanim zaczniesz ciągnąć."
+  shoulders_over_bar:
+    label: Shoulders over the bar
+    short: Shoulders behind the bar
+    metric: shoulder_ahead  # shoulder ahead of the wrist / leg length
+    phase: bottom
+    min: -0.05
+    unit: ""
+    line: arm
+    fault: "Your shoulders start behind the bar, so the hips do the squatting instead of the pulling."
+    cue: "Start with your shoulders just in front of the bar."
+    i18n:
+      pl:
+        label: "Barki nad sztangą"
+        short: "Barki za sztangą"
+        fault: "Barki startują za sztangą, więc ruch zamienia się w przysiad zamiast ciągu."
+        cue: "Zaczynaj z barkami lekko przed sztangą."
+  hip_height:
+    label: Hips at a sensible height
+    short: Hips too low or too high
+    metric: knee            # knee angle at the start of the pull
+    phase: bottom
+    min: 80                 # lower = squatting the deadlift
+    max: 155                # higher = stiff-legged pull
+    line: thigh
+    fault: "Your hips start too low (a squat) or too high (a stiff-legged pull)."
+    cue: "Set your hips between your knees and shoulders before you pull."
+    i18n:
+      pl:
+        label: "Biodra na rozsądnej wysokości"
+        short: "Biodra za nisko lub za wysoko"
+        fault: "Biodra startują za nisko (przysiad) albo za wysoko (ciąg na prostych nogach)."
+        cue: "Ustaw biodra między kolanami a barkami, zanim zaczniesz ciągnąć."
+  head_neutral:
+    label: Neck in line with back
+    short: Head out of line
+    metric: head
+    phase: bottom
+    at: max
+    max: 40
+    line: neck
+    fault: "Your head cranes up or drops away from the line of your back."
+    cue: "Keep your neck long: look at the floor a couple of metres ahead."
+    i18n:
+      pl:
+        label: "Szyja w linii pleców"
+        short: "Głowa poza linią pleców"
+        fault: "Zadzierasz głowę albo opuszczasz ją poza linię pleców."
+        cue: "Wydłuż szyję: patrz w podłogę parę metrów przed sobą."
+  lockout:
+    label: Full lockout at the top
+    short: Not locking out
+    metric: stand           # the less straight of hip and knee at the top
+    phase: top
+    min: 160
+    line: torso
+    fault: "You don't finish standing tall at the top."
+    cue: "Finish each pull with hips and knees straight and glutes squeezed."
+    i18n:
+      pl:
+        label: "Pełny wyprost na górze"
+        short: "Brak pełnego wyprostu"
+        fault: "Nie kończysz ruchu w pełnym wyproście."
+        cue: "Kończ każdy ciąg z prostymi biodrami i kolanami, napinając pośladki."
+
+drift:
+  # No depth measure: the start position is set by the bar. Compare how long each pull takes.
+  tempo: rising             # floor to lockout: slowing down is fatigue
+  tempo_change_pct: 35

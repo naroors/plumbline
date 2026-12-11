@@ -16,13 +16,14 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from . import i18n
 from .metrics import L, R
 from .rules import evaluate_rep, frame_line_status
 
 # Palette shared with web/styles.css (RGB here, converted to BGR for OpenCV).
 RGB = dict(
     deep=(15, 15, 16), text=(237, 237, 237), text2=(161, 161, 166), muted=(133, 133, 139),
-    good=(76, 195, 138), bad=(229, 72, 77), bad_text=(240, 138, 141), idle=(150, 150, 156),
+    good=(76, 195, 138), bad=(229, 72, 77), bad_text=(240, 138, 141), idle=(150, 150, 156), ghost=(110, 160, 240),
 )
 BGR = {k: (b, g, r) for k, (r, g, b) in RGB.items()}
 
@@ -32,10 +33,18 @@ LINES = {  # overlay line name -> (from, to) landmark keys
     "thigh": ("hip", "knee"),
     "shin": ("knee", "ankle"),
     "arm": ("shoulder", "wrist"),
+    "upper_arm": ("shoulder", "elbow"),
+    "forearm": ("elbow", "wrist"),
     "foot": ("heel", "toe"),
 }
+DEFAULT_LINES = ["torso", "neck", "thigh", "shin", "arm", "foot"]
 # Angle readouts: joint, the two neighbours that form the angle, label, and the line whose check it feeds.
-READOUTS = (("hip", "shoulder", "knee", "Hip", "torso"), ("knee", "hip", "ankle", "Knee", "thigh"))
+READOUT_DEF = {
+    "hip": ("hip", "shoulder", "knee", "ov_hip", "torso"),
+    "knee": ("knee", "hip", "ankle", "ov_knee", "thigh"),
+    "elbow": ("elbow", "shoulder", "wrist", "ov_elbow", "upper_arm"),
+}
+READOUTS = (READOUT_DEF["hip"], READOUT_DEF["knee"])
 
 FONT_DIRS = [Path("C:/Windows/Fonts"), Path("/System/Library/Fonts"), Path("/usr/share/fonts/truetype")]
 MONO_FILES = ["GeistMono-Regular.ttf", "CascadiaMono.ttf", "consola.ttf", "Menlo.ttc", "dejavu/DejaVuSansMono.ttf"]
@@ -77,7 +86,51 @@ def _blend_rect(img, x0, y0, x1, y1, color, alpha):
     roi[:] = (roi * (1 - alpha) + np.array(color) * alpha).astype(np.uint8)
 
 
-def render(video_path, out_path, track, series, cfg, reps, seg_verdicts=None):
+def _ghost_frame(r, ref, i: int, torso=None) -> int:
+    """The frame of the reference rep at the same point of the movement as frame i of rep r.
+
+    With the rep signal (e.g. hip angle), match by how far the movement has gone (0 at the start,
+    1 at the turning point), so a pause at the top doesn't put the ghost ahead. Without it, match
+    by time. The two halves of the rep are matched separately."""
+    mid, rmid = getattr(r, "mid_f", r.bottom_f), getattr(ref, "mid_f", ref.bottom_f)
+    if torso is not None:
+        down = i <= mid
+        a, b = (r.start_f, mid) if down else (r.end_f, mid)
+        ra, rb = (ref.start_f, rmid) if down else (ref.end_f, rmid)
+        span, rspan = torso[b] - torso[a], torso[rb] - torso[ra]
+        if np.isfinite([torso[i], span, rspan]).all() and abs(span) > 1 and abs(rspan) > 1:
+            p = float(np.clip((torso[i] - torso[a]) / span, 0, 1))
+            frames = np.arange(min(ra, rb), max(ra, rb) + 1)
+            rp = np.clip((torso[frames] - torso[ra]) / rspan, 0, 1)
+            if np.isfinite(rp).any():
+                return int(frames[np.nanargmin(np.abs(rp - p))])
+    if i <= mid:
+        p = (i - r.start_f) / max(1, mid - r.start_f)
+        return int(round(ref.start_f + p * (rmid - ref.start_f)))
+    p = (i - mid) / max(1, r.end_f - mid)
+    return int(round(rmid + p * (ref.end_f - rmid)))
+
+
+def _chain_len(p, chain) -> float:
+    return float(sum(np.linalg.norm(p[a] - p[b]) for a, b in zip(chain, chain[1:])))
+
+
+def _ghost_points(track, S, pts, r, ref, i, torso=None, anchor="ankle", chain=("hip", "knee", "ankle")):
+    """Reference-rep landmarks moved onto the current body: same anchor joint (the ankle, or the
+    shoulder on the bench), scaled so the chain of limbs (the leg, or the arm) is the same length."""
+    j = _ghost_frame(r, ref, i, torso)
+    g = {k: track.lm[j, idx, :2] for k, idx in S.items()}
+    if not all(_ok(g[k]) and _ok(pts[k]) for k in (anchor, *chain)):
+        return None
+    lg = _chain_len(g, chain)
+    if lg < 1:
+        return None
+    scale = _chain_len(pts, chain) / lg
+    return {k: (pts[anchor] + (v - g[anchor]) * scale) if _ok(v) else None for k, v in g.items()}
+
+
+def render(video_path, out_path, track, series, cfg, reps, seg_verdicts=None, lang="en", ghost=None):
+    T = lambda key, **kw: i18n.msg(lang, key, **kw)  # noqa: E731  overlay text in the user's language
     S = L if series.side == "left" else R
     cap = cv2.VideoCapture(str(video_path))
     cx, cy, cw, ch = track.crop
@@ -99,6 +152,12 @@ def render(video_path, out_path, track, series, cfg, reps, seg_verdicts=None):
     writer = cv2.VideoWriter(str(tmp), cv2.VideoWriter_fourcc(*"mp4v"), track.fps, (cw, ch + footer_h))
 
     rep_results = {r.index: evaluate_rep(cfg, r) for r in reps}
+    lines = {k: LINES[k] for k in cfg.get("lines", DEFAULT_LINES)}
+    readouts = [READOUT_DEF[k] for k in cfg.get("readouts", ["hip", "knee"])]
+    gcfg = cfg.get("ghost", {})
+    g_anchor, g_chain = gcfg.get("anchor", "ankle"), tuple(gcfg.get("chain", ("hip", "knee", "ankle")))
+    rep_sig = series.sig[gcfg.get("match", cfg.get("rep", {}).get("signal", "hip"))]
+    footer_cols = [c for c in cfg.get("columns", []) if c.get("footer")]
     rep_of_frame = {f: r for r in reps for f in range(r.start_f, r.end_f + 1)}
     short = {cid: c.get("short", c["label"]) for cid, c in cfg["checks"].items()}
 
@@ -112,10 +171,26 @@ def render(video_path, out_path, track, series, cfg, reps, seg_verdicts=None):
         img = frame[cy:cy + ch, cx:cx + cw].copy()
         pts = {k: track.lm[i, idx, :2] for k, idx in S.items()}
         status = frame_line_status(cfg, series, i) if series.visible[i] else {}
+        r = rep_of_frame.get(i)
+
+        # 0. Ghost: your best rep, translucent blue, under everything else.
+        ghost_on = False
+        if ghost is not None and r is not None and r.index != ghost.index and series.visible[i]:
+            gp = _ghost_points(track, S, pts, r, ghost, i, rep_sig, g_anchor, g_chain)
+            if gp:
+                layer = img.copy()
+                for a, b in lines.values():
+                    if _ok(gp[a]) and _ok(gp[b]):
+                        cv2.line(layer, _ipt(gp[a]), _ipt(gp[b]), BGR["ghost"], thick + 2, cv2.LINE_AA)
+                for k in ("shoulder", "hip", "knee", "ankle", "wrist", "ear"):
+                    if _ok(gp[k]):
+                        cv2.circle(layer, _ipt(gp[k]), dot_r, BGR["ghost"], -1, cv2.LINE_AA)
+                cv2.addWeighted(layer, 0.5, img, 0.5, 0, img)
+                ghost_on = True
 
         # 1. Lines, each with a dark underlay so they hold up on bright gym backgrounds.
         drawn = []
-        for name, (a, b) in LINES.items():
+        for name, (a, b) in lines.items():
             pa, pb = pts[a], pts[b]
             if not (_ok(pa) and _ok(pb)):
                 continue
@@ -128,7 +203,7 @@ def render(video_path, out_path, track, series, cfg, reps, seg_verdicts=None):
 
         # 2. Joint arcs (signature) at hip and knee.
         arc_r = max(10, round(base / 28))
-        for joint, n1, n2, _, _ in READOUTS:
+        for joint, n1, n2, _, _ in readouts:
             if _ok(pts[joint]) and _ok(pts[n1]) and _ok(pts[n2]):
                 _arc(img, pts[joint], pts[n1], pts[n2], arc_r, BGR["text"], max(1, thick // 2))
 
@@ -140,12 +215,12 @@ def render(video_path, out_path, track, series, cfg, reps, seg_verdicts=None):
 
         # 4. Readout tags: translucent dark boxes drawn now, text drawn with PIL below.
         tags = []
-        for joint, _, _, label, line in READOUTS:
-            val = series.hip[i] if joint == "hip" else series.knee[i]
+        for joint, _, _, label, line in readouts:
+            val = series.sig[joint][i]
             p = pts[joint]
             if not (_ok(p) and np.isfinite(val)):
                 continue
-            text = f"{label} {val:.0f}°"
+            text = f"{T(label)} {val:.0f}°"
             tw = int(mono.getlength(text))
             bw, bh = tw + tag_px, round(tag_px * 1.7)
             x0 = int(p[0]) + arc_r + 6
@@ -158,35 +233,42 @@ def render(video_path, out_path, track, series, cfg, reps, seg_verdicts=None):
                           BGR["bad"] if bad else (58, 58, 60), 1, cv2.LINE_AA)
             tags.append((x0 + tag_px // 2, y0 + bh // 2, text, RGB["bad_text"] if bad else RGB["text"]))
 
+        if ghost_on:   # say what the blue figure is, top-left
+            text = T("ov_ghost", n=ghost.index)
+            bw, bh = int(mono.getlength(text)) + tag_px, round(tag_px * 1.7)
+            _blend_rect(img, pad, pad, pad + bw, pad + bh, BGR["deep"], 0.85)
+            cv2.rectangle(img, (pad, pad), (pad + bw - 1, pad + bh - 1), BGR["ghost"], 1, cv2.LINE_AA)
+            tags.append((pad + tag_px // 2, pad + bh // 2, text, RGB["ghost"]))
+
         # 5. Footer content.
         title, meta, verdict, vcol, detail = "", "", "", RGB["muted"], ""
-        r = rep_of_frame.get(i)
         if reps:
             done = sum(1 for x in reps if x.end_f <= i)
-            title = f"Rep {r.index if r else max(done, 0)} of {len(reps)}"
+            title = T("ov_rep", i=r.index if r else max(done, 1), n=len(reps))
             if r:
-                meta = f"down {r.lowering_s:.1f}s · up {r.rising_s:.1f}s"
+                meta = T("ov_tempo", d=r.lowering_s, u=r.rising_s)
                 bad = [short[c] for c, v in rep_results[r.index].items() if v["passed"] is False]
-                verdict, vcol = (f"Fix: {bad[0].lower()}", RGB["bad"]) if bad else ("Rep looks good", RGB["good"])
-                detail = f"hinge {r.depth_torso_deg:.0f}° · lockout {r.top_hip_deg:.0f}°"
+                verdict, vcol = (T("ov_fix", what=bad[0].lower()), RGB["bad"]) if bad else (T("ov_rep_good"), RGB["good"])
+                detail = " · ".join(f"{c['label'].lower()} {r.values.get(c['metric'] + '@' + c['at'], float('nan')):.0f}{c.get('unit', '°')}"
+                                    for c in footer_cols)
             else:
-                verdict = "Between reps"
+                verdict = T("ov_between")
         elif seg_verdicts is not None:
             seg = int(track.segment[i])
-            title = f"Part {seg + 1} of {track.n_segments}"
+            title = T("ov_part", i=seg + 1, n=track.n_segments)
             sv = seg_verdicts.get(seg)
             if sv:
                 bad = [short.get(cid, c["label"]) for cid, c in sv.items() if c["passed"] is False]
                 if bad:
-                    verdict, vcol = f"Fix: {bad[0].lower()}", RGB["bad"]
+                    verdict, vcol = T("ov_fix", what=bad[0].lower()), RGB["bad"]
                 elif any(c["passed"] for c in sv.values()):
-                    verdict, vcol = "Looks good", RGB["good"]
+                    verdict, vcol = T("ov_good"), RGB["good"]
                 else:
-                    verdict = "Can't judge: no clear hinge seen"
+                    verdict = T("ov_cant")
         if not series.visible[i]:
-            verdict, vcol = "Body not clearly visible", RGB["muted"]
-        if not detail and np.isfinite(series.torso[i]):
-            detail = f"torso {series.torso[i]:.0f}° from vertical"
+            verdict, vcol = T("ov_hidden"), RGB["muted"]
+        if not detail and cfg.get("show_torso", True) and np.isfinite(series.torso[i]):
+            detail = T("ov_torso", t=series.torso[i])
 
         canvas = np.empty((ch + footer_h, cw, 3), np.uint8)
         canvas[:ch] = img
@@ -212,7 +294,7 @@ def render(video_path, out_path, track, series, cfg, reps, seg_verdicts=None):
         if detail:
             d.text((pad, y), detail, font=small, fill=RGB["text2"], anchor="lm")
         y += round(row * 0.5 + small_px * 0.9)
-        d.text((pad, y), "green good · red fix · grey not judged", font=small, fill=RGB["muted"], anchor="lm")
+        d.text((pad, y), T("ov_legend"), font=small, fill=RGB["muted"], anchor="lm")
 
         writer.write(cv2.cvtColor(np.asarray(pil), cv2.COLOR_RGB2BGR))
         i += 1

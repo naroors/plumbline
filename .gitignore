@@ -7,3 +7,5 @@ eval/frames/
 *.raw.mp4
 .env
 uploads/
+settings.json
+settings.json.tmp
